@@ -2,7 +2,7 @@
 
 Saha ekiplerinin telefon ve tablet üzerinden mevcut konumlarını kolayca bulması, uydu görüntüsü üzerinde yüksek belirginlikli **TKGM parsel sınırlarını** incelemesi ve tek dokunuşla **tarih, saat ve koordinat damgalı ekran görüntüsü** kaydetmesi için tasarlanmış mobil uyumlu harita uygulaması.
 
-**Canlı Adres:** [https://buraktonoz.com/Harita/](https://buraktonoz.com/Harita/)
+**Canlı Adres:** [https://buraktonoz.com/harita/](https://buraktonoz.com/harita/)
 
 ## Özellikler
 
