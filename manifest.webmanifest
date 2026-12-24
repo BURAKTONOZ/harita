@@ -1,0 +1,20 @@
+{
+  "name": "Saha Harita — Uydu & TKGM Parsel",
+  "short_name": "Harita",
+  "description": "Saha ekipleri için mobil uyumlu uydu, yol ve TKGM parsel haritası ile tek tıkla tarih damgalı ekran görüntüsü aracı.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

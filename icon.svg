@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="pin" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Subtle cadastral parcel grid lines -->
+  <g stroke="#38bdf8" stroke-opacity="0.22" stroke-width="6" fill="none">
+    <path d="M56 176 L456 144"/>
+    <path d="M56 352 L456 320"/>
+    <path d="M172 56 L140 456"/>
+    <path d="M356 56 L388 456"/>
+  </g>
+  <!-- Highlighted parcel polygon -->
+  <polygon points="164,167 364,151 378,326 150,344" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Location pin -->
+  <path d="M256 112 C202 112 160 154 160 208 C160 280 256 382 256 382 C256 382 352 280 352 208 C352 154 310 112 256 112 Z" fill="url(#pin)" stroke="#f8fafc" stroke-width="10" stroke-linejoin="round"/>
+  <circle cx="256" cy="206" r="34" fill="#f8fafc"/>
+</svg>
