@@ -5,10 +5,8 @@
 
 :root {
   --bg-canvas: #0b1120;
-  --surface-glass: rgba(15, 23, 42, 0.80);
-  --surface-glass-strong: rgba(15, 23, 42, 0.92);
-  --surface-hover: rgba(30, 41, 59, 0.92);
-  --surface-active: rgba(51, 65, 85, 0.95);
+  --surface-glass: rgba(15, 23, 42, 0.82);
+  --surface-glass-strong: rgba(15, 23, 42, 0.94);
   --border-subtle: rgba(255, 255, 255, 0.14);
   --border-strong: rgba(255, 255, 255, 0.24);
 
@@ -18,12 +16,16 @@
 
   --accent-sky: #0ea5e9;
   --accent-sky-dark: #0284c7;
-  --accent-sky-soft: rgba(14, 165, 233, 0.18);
+  --accent-sky-soft: rgba(14, 165, 233, 0.20);
   --accent-emerald: #10b981;
-  --accent-emerald-soft: rgba(16, 185, 129, 0.18);
+  --accent-emerald-soft: rgba(16, 185, 129, 0.20);
+  --accent-orange: #ff8c1a;
+  --accent-orange-soft: rgba(255, 140, 26, 0.20);
+  --accent-coral: #f43f5e;
+  --accent-coral-soft: rgba(244, 63, 94, 0.22);
   --accent-amber: #f59e0b;
 
-  --shadow-float: 0 10px 30px -6px rgba(2, 6, 23, 0.58), 0 2px 8px rgba(2, 6, 23, 0.36);
+  --shadow-float: 0 10px 30px -6px rgba(2, 6, 23, 0.62), 0 2px 8px rgba(2, 6, 23, 0.38);
   --shadow-modal: 0 24px 60px -12px rgba(2, 6, 23, 0.78);
 
   --radius-sm: 10px;
@@ -80,6 +82,10 @@ body {
   z-index: 1;
 }
 
+body.point-placement-mode #map {
+  cursor: crosshair;
+}
+
 /* Uydu görüntüsü üzerinde TKGM parsel çizgi ve yazılarını belirginleştirir */
 .tkgm-belirgin {
   filter: contrast(1.45) brightness(1.1) drop-shadow(0px 0px 1.8px rgba(0, 0, 0, 0.95));
@@ -88,7 +94,7 @@ body {
 
 /* Leaflet scale & attribution polish */
 .leaflet-control-scale {
-  margin: 0 0 calc(92px + var(--safe-bottom)) calc(14px + var(--safe-left)) !important;
+  margin: 0 0 calc(92px + var(--safe-bottom)) calc(12px + var(--safe-left)) !important;
   transition: opacity var(--transition-smooth), transform var(--transition-smooth);
 }
 
@@ -122,7 +128,131 @@ body {
   color: rgba(186, 230, 253, 0.9) !important;
 }
 
-/* Pulsing GPS dot animation on Leaflet marker */
+/* Custom Coral-Red Point Pin Marker */
+.custom-point-wrapper {
+  background: transparent;
+  border: none;
+}
+
+.custom-point-marker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+}
+
+.custom-point-pin {
+  filter: drop-shadow(0 3px 6px rgba(2, 6, 23, 0.72));
+  transition: transform var(--transition-fast);
+}
+
+.custom-point-marker:hover .custom-point-pin {
+  transform: scale(1.08);
+}
+
+.custom-point-badge {
+  margin-top: 2px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(244, 63, 94, 0.7);
+  color: #fff1f2;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 3px 8px rgba(2, 6, 23, 0.55);
+}
+
+/* Dark Glass Leaflet Popup for Custom Points */
+.leaflet-popup-content-wrapper {
+  background: var(--surface-glass-strong) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px !important;
+  box-shadow: var(--shadow-float) !important;
+  padding: 0 !important;
+}
+
+.leaflet-popup-tip {
+  background: var(--surface-glass-strong) !important;
+}
+
+.leaflet-popup-content {
+  margin: 12px 13px !important;
+  min-width: 196px;
+}
+
+.leaflet-popup-close-button {
+  color: var(--text-muted) !important;
+  top: 7px !important;
+  right: 7px !important;
+  font-size: 18px !important;
+}
+
+.leaflet-popup-close-button:hover {
+  color: var(--text-primary) !important;
+}
+
+.point-popup-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+  padding-right: 18px;
+}
+
+.point-popup-coords {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #fda4af;
+  margin-bottom: 10px;
+}
+
+.point-popup-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.point-popup-btn {
+  appearance: none;
+  flex: 1;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.point-popup-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.point-popup-btn--danger {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(244, 63, 94, 0.42);
+  color: #fda4af;
+}
+
+.point-popup-btn--danger:hover {
+  background: rgba(244, 63, 94, 0.36);
+}
+
+/* Pulsing GPS dot animation */
 .gps-pulse-ring {
   animation: gpsPulse 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   transform-origin: center;
@@ -156,19 +286,19 @@ body {
 }
 
 /* ==========================================================================
-   Top-Left Compact Header & Coordinates HUD
+   Top HUD: Brand + Coordinates & Saved Items Clear Pill
    ========================================================================== */
 
 .top-hud {
   position: fixed;
-  top: calc(14px + var(--safe-top));
-  left: calc(14px + var(--safe-left));
-  right: calc(14px + var(--safe-right));
+  top: calc(12px + var(--safe-top));
+  left: calc(12px + var(--safe-left));
+  right: calc(12px + var(--safe-right));
   z-index: 900;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   pointer-events: none;
   transition: opacity var(--transition-smooth), transform var(--transition-smooth);
 }
@@ -177,10 +307,10 @@ body {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 13px 8px 9px;
+  gap: 9px;
+  padding: 7px 12px 7px 8px;
   border-radius: var(--radius-md);
-  max-width: min(320px, calc(100vw - 28px));
+  max-width: min(260px, calc(100vw - 124px));
 }
 
 .brand-icon {
@@ -204,11 +334,11 @@ body {
 .brand-title-row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .brand-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: -0.015em;
   color: var(--text-primary);
@@ -217,8 +347,8 @@ body {
 }
 
 .wms-loader {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   border: 2px solid rgba(56, 189, 248, 0.25);
   border-top-color: #38bdf8;
@@ -240,7 +370,7 @@ body {
   margin-top: 2px;
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: -0.01em;
   display: inline-flex;
@@ -272,19 +402,96 @@ body {
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
 }
 
+.clear-pill {
+  pointer-events: auto;
+  appearance: none;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  color: #fecdd3;
+  border-color: rgba(244, 63, 94, 0.34);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), transform var(--transition-fast);
+}
+
+.clear-pill:hover {
+  background: rgba(244, 63, 94, 0.24);
+}
+
+.clear-pill:active {
+  transform: scale(0.95);
+}
+
+/* Point Placement Mode Banner */
+.mode-banner {
+  position: fixed;
+  top: calc(68px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 930;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 13px;
+  border-radius: var(--radius-pill);
+  border-color: rgba(244, 63, 94, 0.55);
+  max-width: calc(100vw - 24px);
+}
+
+.mode-banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-coral);
+  box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.25);
+  flex-shrink: 0;
+}
+
+.mode-banner-text {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.mode-cancel-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.mode-cancel-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
 /* ==========================================================================
-   Right-Side Floating Control Rail (Zoom + / - & Parcel Toggle)
+   Right-Side Compact Zoom + / - Control
    ========================================================================== */
 
 .side-rail {
   position: fixed;
-  right: calc(14px + var(--safe-right));
-  bottom: calc(102px + var(--safe-bottom));
+  right: calc(12px + var(--safe-right));
+  bottom: calc(96px + var(--safe-bottom));
   z-index: 900;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
   transition: opacity var(--transition-smooth), transform var(--transition-smooth);
 }
 
@@ -293,28 +500,28 @@ body {
   flex-direction: column;
   border-radius: var(--radius-md);
   overflow: hidden;
-  width: 52px;
+  width: 46px;
 }
 
 .rail-btn {
   appearance: none;
   background: transparent;
   border: none;
-  width: 52px;
-  height: 46px;
+  width: 46px;
+  height: 44px;
   display: grid;
   place-items: center;
   color: var(--text-primary);
   cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
+  transition: background var(--transition-fast), transform var(--transition-fast);
 }
 
 .rail-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .rail-btn:active {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.16);
   transform: scale(0.94);
 }
 
@@ -334,107 +541,47 @@ body {
   color: var(--text-muted);
   border-top: 1px solid rgba(255, 255, 255, 0.09);
   border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-  background: rgba(2, 6, 23, 0.26);
-}
-
-.note-add-btn,
-.parcel-btn {
-  width: 52px;
-  height: 50px;
-  background: var(--surface-glass);
-  border-radius: var(--radius-md);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  color: var(--text-secondary);
-  position: relative;
-}
-
-.note-add-btn .rail-label,
-.parcel-btn .rail-label {
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.note-add-btn {
-  color: #ff9a2e;
-  border-color: rgba(255, 140, 26, 0.36);
-}
-
-.note-add-btn:hover {
-  background: rgba(255, 140, 26, 0.14);
-  color: #ffb25c;
-}
-
-.note-add-btn.has-notes::after {
-  content: '';
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #ff8c1a;
-}
-
-.parcel-btn.is-active {
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.42);
-}
-
-.parcel-btn.is-active::after {
-  content: '';
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #38bdf8;
+  background: rgba(2, 6, 23, 0.28);
 }
 
 /* ==========================================================================
-   Bottom Floating Action Dock (Primary Thumb-Zone Controls)
+   Bottom Mobile-Friendly 6-Tool Action Dock
    ========================================================================== */
 
 .action-dock {
   position: fixed;
   left: 50%;
-  bottom: calc(16px + var(--safe-bottom));
+  bottom: calc(12px + var(--safe-bottom));
   transform: translateX(-50%);
   z-index: 950;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 5px;
   border-radius: var(--radius-lg);
-  width: min(420px, calc(100vw - 24px));
+  width: min(540px, calc(100vw - 16px));
   transition: opacity var(--transition-smooth), transform var(--transition-smooth);
 }
 
 .dock-btn {
   appearance: none;
+  position: relative;
   border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 10.5px;
   font-weight: 600;
-  height: 52px;
-  border-radius: var(--radius-md);
-  display: inline-flex;
+  line-height: 1.1;
+  height: 54px;
+  border-radius: 13px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 0 12px;
+  gap: 4px;
+  padding: 4px 2px;
   cursor: pointer;
-  flex: 1;
   min-width: 0;
   white-space: nowrap;
   transition:
@@ -450,11 +597,12 @@ body {
 }
 
 .dock-btn:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.10);
+  color: var(--text-primary);
 }
 
 .dock-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .dock-btn:disabled {
@@ -463,43 +611,69 @@ body {
   transform: none;
 }
 
-/* Secondary Dock Buttons: Layer & Locate */
-.dock-btn--secondary {
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.04);
+/* Active Parcel state */
+.dock-btn.is-parcel-active {
+  color: #38bdf8;
+  background: var(--accent-sky-soft);
+  border-color: rgba(56, 189, 248, 0.34);
 }
 
-.dock-btn--secondary.is-located {
-  color: #34d399;
-  background: var(--accent-emerald-soft);
-  border-color: rgba(16, 185, 129, 0.32);
-}
-
-.dock-btn--secondary.is-locating svg {
-  animation: pulseOpacity 1s ease-in-out infinite;
-}
-
-/* Primary Hero CTA: Screenshot */
+/* Primary Hero CTA: Kaydet (Screenshot) */
 .dock-btn--primary {
-  flex: 1.35;
   background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
   color: #ffffff;
-  border-color: rgba(125, 211, 252, 0.45);
-  box-shadow: 0 6px 18px -4px rgba(2, 132, 199, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  border-color: rgba(125, 211, 252, 0.5);
+  box-shadow: 0 5px 16px -4px rgba(2, 132, 199, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   font-weight: 700;
 }
 
 .dock-btn--primary:hover {
   background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  color: #ffffff;
 }
 
-.dock-btn--primary:active {
-  transform: scale(0.96);
-  box-shadow: 0 3px 10px -2px rgba(2, 132, 199, 0.55);
+/* Located GPS state */
+.dock-btn.is-located {
+  color: #34d399;
+  background: var(--accent-emerald-soft);
+  border-color: rgba(16, 185, 129, 0.36);
+}
+
+.dock-btn.is-locating svg {
+  animation: pulseOpacity 1s ease-in-out infinite;
+}
+
+/* Note button accent */
+.dock-btn--note {
+  color: #ffb25c;
+}
+
+.dock-btn--note.has-items {
+  background: var(--accent-orange-soft);
+  border-color: rgba(255, 140, 26, 0.38);
+  color: #ff9f38;
+}
+
+/* Point button accent */
+.dock-btn--point {
+  color: #fda4af;
+}
+
+.dock-btn--point.is-placing {
+  background: var(--accent-coral);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  box-shadow: 0 4px 14px -2px rgba(244, 63, 94, 0.65);
+}
+
+.dock-btn--point.has-items:not(.is-placing) {
+  background: var(--accent-coral-soft);
+  border-color: rgba(244, 63, 94, 0.36);
+  color: #fda4af;
 }
 
 /* ==========================================================================
-   Toast Notification
+   Toast Notification & Camera Shutter Flash
    ========================================================================== */
 
 .toast {
@@ -529,16 +703,12 @@ body {
 }
 
 .toast.toast--success {
-  border-color: rgba(16, 185, 129, 0.45);
+  border-color: rgba(16, 185, 129, 0.48);
 }
 
 .toast.toast--warn {
-  border-color: rgba(245, 158, 11, 0.5);
+  border-color: rgba(245, 158, 11, 0.52);
 }
-
-/* ==========================================================================
-   Camera Shutter Flash
-   ========================================================================== */
 
 .shutter-flash {
   position: fixed;
@@ -714,7 +884,8 @@ body {
 
 body.clean-capture-mode .top-hud,
 body.clean-capture-mode .side-rail,
-body.clean-capture-mode .action-dock {
+body.clean-capture-mode .action-dock,
+body.clean-capture-mode .mode-banner {
   opacity: 0;
   pointer-events: none;
   transform: translateY(10px);
@@ -831,7 +1002,7 @@ body.clean-capture-mode .clean-bar:not(.is-bar-hidden) {
 }
 
 /* ==========================================================================
-   Floating Transparent Map Notes (Instagram-Style Draggable & Resizable)
+   Geo-Anchored Floating Transparent Map Notes (Instagram-Style)
    ========================================================================== */
 
 .notes-layer {
@@ -879,7 +1050,7 @@ body.clean-capture-mode .clean-bar:not(.is-bar-hidden) {
   line-height: 1.18;
   letter-spacing: -0.01em;
   text-align: center;
-  color: #ff8c1a;
+  color: var(--accent-orange);
   paint-order: stroke fill;
   -webkit-text-stroke: 3.5px rgba(0, 0, 0, 0.92);
   text-shadow:
@@ -927,7 +1098,7 @@ body.clean-capture-mode .clean-bar:not(.is-bar-hidden) {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #ff8c1a;
+  background: var(--accent-orange);
   color: #0f172a;
   border: 2px solid #ffffff;
   box-shadow: 0 3px 10px rgba(2, 6, 23, 0.6);
@@ -1040,36 +1211,36 @@ body.clean-capture-mode .note-resize-handle {
   }
 
   .action-dock {
-    width: auto;
-    min-width: 390px;
-    padding: 7px;
-    gap: 8px;
+    width: min(560px, calc(100vw - 32px));
+    padding: 6px;
+    gap: 6px;
+    bottom: calc(16px + var(--safe-bottom));
   }
 
   .dock-btn {
-    padding: 0 18px;
-    height: 50px;
+    height: 56px;
+    font-size: 11px;
   }
 
   .side-rail {
     bottom: calc(24px + var(--safe-bottom));
-    right: calc(20px + var(--safe-right));
+    right: calc(18px + var(--safe-right));
   }
 
   .leaflet-control-scale {
-    margin: 0 0 calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left)) !important;
+    margin: 0 0 calc(20px + var(--safe-bottom)) calc(18px + var(--safe-left)) !important;
   }
 }
 
-@media (max-width: 370px) {
-  .dock-btn {
-    font-size: 12px;
-    padding: 0 8px;
-    gap: 5px;
+@media (max-width: 360px) {
+  .action-dock {
+    gap: 3px;
+    padding: 4px;
   }
 
-  .brand-pill {
-    padding: 7px 10px 7px 8px;
+  .dock-btn {
+    font-size: 9.5px;
+    height: 50px;
   }
 }
 
