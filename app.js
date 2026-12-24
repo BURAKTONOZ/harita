@@ -107,16 +107,30 @@
       attribution: '&copy; OpenStreetMap'
     });
 
-    // TKGM WMS Parsel Katmanı (2x büyük yazılar + yüksek DPI + kontrast filtresi)
-    const tkgmWmsLayer = L.tileLayer.wms(CONFIG.tkgmWmsUrl, {
+    // TKGM WMS Parsel Katmanı:
+    // Yakın zoomda (Z>=18) büyük/net dpi:160, uzaklaşırken (Z17->Z15) minNativeZoom:17 + dpi:100
+    // ile GeoServer ölçek eşiğinin (1:5000) altında kalarak Ada/Parsel yazılarını korur.
+    const TkgmAdaParselWms = L.TileLayer.WMS.extend({
+      getTileUrl: function (coords) {
+        const prevFormatOpts = this.wmsParams.format_options;
+        this.wmsParams.format_options = coords.z >= 18 ? 'dpi:160' : 'dpi:100';
+        const url = L.TileLayer.WMS.prototype.getTileUrl.call(this, coords);
+        this.wmsParams.format_options = prevFormatOpts;
+        return url;
+      }
+    });
+
+    const tkgmWmsLayer = new TkgmAdaParselWms(CONFIG.tkgmWmsUrl, {
       layers: 'TKGM:parseller',
       format: 'image/png',
       transparent: true,
       version: '1.1.1',
       tileSize: 512,
       zoomOffset: -1,
-      format_options: 'dpi:180',
+      format_options: 'dpi:100',
       className: 'tkgm-belirgin',
+      minNativeZoom: 17,
+      minZoom: 15,
       maxZoom: CONFIG.maxSatelliteZoom,
       zIndex: 500
     });
@@ -287,12 +301,14 @@
               lat: Number(n.lat),
               lng: Number(n.lng),
               fontSize: n.fontSize,
+              baseZoom: Number(n.baseZoom),
               text: n.text.trim()
             })),
           points: state.points.map((p) => ({
             id: p.id,
             lat: Number(p.lat),
             lng: Number(p.lng),
+            baseZoom: Number(p.baseZoom),
             label: p.label
           }))
         };
@@ -316,6 +332,7 @@
               createCustomPoint(p.lat, p.lng, {
                 id: p.id,
                 label: typeof p.label === 'string' && p.label.trim() ? p.label.trim() : undefined,
+                baseZoom: typeof p.baseZoom === 'number' ? p.baseZoom : CONFIG.defaultZoom,
                 skipSave: true
               });
             }
@@ -335,6 +352,7 @@
                 lat: n.lat,
                 lng: n.lng,
                 fontSize: typeof n.fontSize === 'number' ? n.fontSize : NOTE_DEFAULT_FONT,
+                baseZoom: typeof n.baseZoom === 'number' ? n.baseZoom : CONFIG.defaultZoom,
                 text: n.text.trim(),
                 startEditing: false,
                 skipSave: true
@@ -343,10 +361,56 @@
           });
         }
 
+        syncAllZoomScales();
         updateSavedItemsHud();
       } catch {
         // Ignore malformed storage entries
       }
+    }
+
+    // =========================================================================
+    // Zoom-Proportional Scaling for Notes & Custom Points
+    // =========================================================================
+    const ZOOM_HIDE_SCALE = 0.10;
+    const POINT_COMPACT_SCALE = 0.42;
+
+    function getNoteZoomScale(baseZoom) {
+      const z = map.getZoom();
+      return clampNumber(Math.pow(2, z - baseZoom), 0, 4);
+    }
+
+    function getPointZoomScale(baseZoom) {
+      const z = map.getZoom();
+      return clampNumber(Math.pow(2, z - baseZoom), 0, 1.35);
+    }
+
+    function syncNoteZoomScale(note) {
+      if (!note || !note.el) return;
+      const isEditing = note.el.classList.contains('is-editing');
+      const scale = isEditing ? 1 : getNoteZoomScale(note.baseZoom);
+      const hidden = !isEditing && scale < ZOOM_HIDE_SCALE;
+
+      note.el.classList.toggle('is-zoom-hidden', hidden);
+      note.el.style.setProperty('--note-scale', String(scale));
+      note.el.style.setProperty('--note-inv-scale', String(1 / Math.max(scale, 0.25)));
+    }
+
+    function syncPointZoomScale(point) {
+      if (!point || !point.el) return;
+      const scale = getPointZoomScale(point.baseZoom);
+      const hidden = scale < ZOOM_HIDE_SCALE;
+
+      point.el.classList.toggle('is-zoom-hidden', hidden);
+      point.el.classList.toggle('is-compact', scale < POINT_COMPACT_SCALE);
+      point.el.style.setProperty('--point-scale', String(scale));
+      if (hidden && point.marker && point.marker.isPopupOpen()) {
+        point.marker.closePopup();
+      }
+    }
+
+    function syncAllZoomScales() {
+      state.notes.forEach((n) => syncNoteZoomScale(n));
+      state.points.forEach((p) => syncPointZoomScale(p));
     }
 
     els.btnClearSaved.addEventListener('click', () => {
@@ -384,9 +448,14 @@
     // =========================================================================
     // Map Events & Primary Controls
     // =========================================================================
+    map.on('zoom', () => {
+      syncAllZoomScales();
+    });
+
     map.on('zoomend', () => {
       updateZoomUi();
       updateCoordinateHud();
+      syncAllZoomScales();
       updateSelectedNoteToolbarPlacement();
       if (state.isCleanMode) {
         els.cleanStampCoords.textContent = getStampCoordLine();
@@ -790,7 +859,7 @@
       if (!skipSave) saveDataToStorage();
     }
 
-    function createCustomPoint(lat, lng, { id, label, skipSave = false } = {}) {
+    function createCustomPoint(lat, lng, { id, label, baseZoom, skipSave = false } = {}) {
       const pointId = typeof id === 'number' ? id : state.nextPointId++;
       if (pointId >= state.nextPointId) {
         state.nextPointId = pointId + 1;
@@ -801,8 +870,10 @@
         id: pointId,
         lat,
         lng,
+        baseZoom: typeof baseZoom === 'number' ? baseZoom : map.getZoom(),
         label: pointLabel,
         marker: null,
+        el: null,
         badgeEl: null
       };
 
@@ -819,6 +890,7 @@
       badgeEl.className = 'custom-point-badge';
       badgeEl.textContent = point.label;
       markerEl.appendChild(badgeEl);
+      point.el = markerEl;
       point.badgeEl = badgeEl;
 
       const marker = L.marker([lat, lng], {
@@ -899,6 +971,8 @@
         resumeMapInteraction();
 
         if (wasMoved) {
+          point.baseZoom = map.getZoom();
+          syncPointZoomScale(point);
           saveDataToStorage();
         } else {
           marker.setPopupContent(buildPointPopupElement(point));
@@ -911,6 +985,7 @@
 
       point.marker = marker;
       state.points.push(point);
+      syncPointZoomScale(point);
 
       if (!skipSave) {
         saveDataToStorage();
@@ -1018,6 +1093,7 @@
           state.selectedNoteId = null;
         }
       }
+      syncNoteZoomScale(note);
       updateNoteToolbarPlacement(note);
       saveDataToStorage();
     }
@@ -1051,13 +1127,25 @@
       updateNoteToolbarPlacement(note);
     }
 
+    function normalizeNoteToCurrentZoom(note) {
+      const currentZoom = map.getZoom();
+      if (note.baseZoom === currentZoom) return;
+      const scale = getNoteZoomScale(note.baseZoom);
+      note.baseZoom = currentZoom;
+      const visualSize = clampNumber(Math.round(note.fontSize * scale), NOTE_MIN_FONT, NOTE_MAX_FONT);
+      applyNoteFontSize(note, visualSize, { skipSave: true });
+      syncNoteZoomScale(note);
+    }
+
     function startEditingNote(note) {
       selectNote(note);
+      normalizeNoteToCurrentZoom(note);
       note.el.classList.add('is-editing');
       note.inputEl.value = note.text;
       note.editBtn.textContent = 'Tamam';
       note.editBtn.classList.add('note-tool-btn--done');
       autoSizeNoteInput(note);
+      syncNoteZoomScale(note);
       updateNoteToolbarPlacement(note);
 
       requestAnimationFrame(() => {
@@ -1076,6 +1164,7 @@
       lat,
       lng,
       fontSize = NOTE_DEFAULT_FONT,
+      baseZoom,
       text = '',
       startEditing = true,
       skipSave = false
@@ -1109,6 +1198,7 @@
         lat: noteLat,
         lng: noteLng,
         fontSize,
+        baseZoom: typeof baseZoom === 'number' ? baseZoom : map.getZoom(),
         text,
         marker: null,
         el: null,
@@ -1202,11 +1292,13 @@
 
       btnSmaller.addEventListener('click', (e) => {
         e.stopPropagation();
+        normalizeNoteToCurrentZoom(note);
         applyNoteFontSize(note, note.fontSize - 4);
       });
 
       btnLarger.addEventListener('click', (e) => {
         e.stopPropagation();
+        normalizeNoteToCurrentZoom(note);
         applyNoteFontSize(note, note.fontSize + 4);
       });
 
@@ -1235,6 +1327,7 @@
       resizeHandle.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         e.preventDefault();
+        normalizeNoteToCurrentZoom(note);
         resizeHandle.setPointerCapture(e.pointerId);
         pauseMapInteraction();
 
@@ -1294,6 +1387,7 @@
             wasAlreadySelected
           };
         } else if (activePointers.size === 2) {
+          normalizeNoteToCurrentZoom(note);
           const pts = [...activePointers.values()];
           pinchState = {
             startDist: Math.max(16, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)),
@@ -1373,6 +1467,7 @@
 
       state.notes.push(note);
       applyNoteFontSize(note, note.fontSize, { skipSave: true });
+      syncNoteZoomScale(note);
       updateNoteToolbarPlacement(note);
 
       if (startEditing) {
@@ -1517,6 +1612,9 @@
       if (!state.points.length) return;
 
       state.points.forEach((point) => {
+        const scale = getPointZoomScale(point.baseZoom);
+        if (scale < ZOOM_HIDE_SCALE) return;
+
         const pt = map.latLngToContainerPoint([point.lat, point.lng]);
         if (pt.x < -50 || pt.x > mapRect.width + 50 || pt.y < -60 || pt.y > mapRect.height + 60) {
           return;
@@ -1526,18 +1624,21 @@
         const y = pt.y * dpr;
         const r = 11.5 * dpr;
         const pinH = 31 * dpr;
-        const headY = y - pinH + r;
+        const headY = -pinH + r;
 
         ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
         ctx.shadowColor = 'rgba(2, 6, 23, 0.65)';
         ctx.shadowBlur = 7 * dpr;
         ctx.shadowOffsetY = 2.5 * dpr;
 
         ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.bezierCurveTo(x - r * 1.1, y - pinH * 0.35, x - r, headY + r * 0.2, x - r, headY);
-        ctx.arc(x, headY, r, Math.PI, 0, false);
-        ctx.bezierCurveTo(x + r, headY + r * 0.2, x + r * 1.1, y - pinH * 0.35, x, y);
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(-r * 1.1, -pinH * 0.35, -r, headY + r * 0.2, -r, headY);
+        ctx.arc(0, headY, r, Math.PI, 0, false);
+        ctx.bezierCurveTo(r, headY + r * 0.2, r * 1.1, -pinH * 0.35, 0, 0);
         ctx.closePath();
 
         ctx.fillStyle = '#f43f5e';
@@ -1548,19 +1649,19 @@
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(x, headY, 4.3 * dpr, 0, Math.PI * 2);
+        ctx.arc(0, headY, 4.3 * dpr, 0, Math.PI * 2);
         ctx.fillStyle = '#ffffff';
         ctx.fill();
 
-        if (point.label) {
+        if (point.label && scale >= POINT_COMPACT_SCALE) {
           const fontSize = Math.round(11 * dpr);
           ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
           const textW = ctx.measureText(point.label).width;
           const padX = 7 * dpr;
           const badgeW = textW + padX * 2;
           const badgeH = 20 * dpr;
-          const bx = x - badgeW / 2;
-          const by = y + 4 * dpr;
+          const bx = -badgeW / 2;
+          const by = 4 * dpr;
 
           drawRoundedRect(ctx, bx, by, badgeW, badgeH, 6 * dpr);
           ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
@@ -1572,7 +1673,7 @@
           ctx.fillStyle = '#fff1f2';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(point.label, x, by + badgeH / 2 + 0.5 * dpr);
+          ctx.fillText(point.label, 0, by + badgeH / 2 + 0.5 * dpr);
         }
 
         ctx.restore();
@@ -1627,6 +1728,9 @@
         const text = (note.text || '').trim();
         if (!text) return;
 
+        const scale = getNoteZoomScale(note.baseZoom);
+        if (scale < ZOOM_HIDE_SCALE) return;
+
         const textRect = note.textEl.getBoundingClientRect();
         if (textRect.width <= 0 || textRect.height <= 0) return;
         if (
@@ -1639,31 +1743,33 @@
         }
 
         const computed = window.getComputedStyle(note.textEl);
-        const fontSize = parseFloat(computed.fontSize) || note.fontSize;
-        const lineHeight = parseFloat(computed.lineHeight) || fontSize * 1.18;
+        const baseFontSize = parseFloat(computed.fontSize) || note.fontSize;
+        const baseLineHeight = parseFloat(computed.lineHeight) || baseFontSize * 1.18;
+        const effFontSize = baseFontSize * scale;
+        const effLineHeight = baseLineHeight * scale;
 
         const centerX = (textRect.left - mapRect.left + textRect.width / 2) * dpr;
         const startY = (textRect.top - mapRect.top) * dpr;
         const maxWidth = (textRect.width + 6) * dpr;
-        const lineHeightPx = lineHeight * dpr;
+        const lineHeightPx = effLineHeight * dpr;
 
         ctx.save();
-        ctx.font = `800 ${fontSize * dpr}px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif`;
+        ctx.font = `800 ${effFontSize * dpr}px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.lineJoin = 'round';
         ctx.miterLimit = 2;
 
         const lines = wrapCanvasTextLines(ctx, text, maxWidth);
-        const strokeWidth = Math.max(3.5, fontSize * 0.14) * dpr;
+        const strokeWidth = Math.max(1.2, Math.max(3.5, baseFontSize * 0.14) * scale) * dpr;
 
         lines.forEach((line, idx) => {
           const y = startY + idx * lineHeightPx;
 
           ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
-          ctx.shadowBlur = 8 * dpr;
+          ctx.shadowBlur = Math.max(2, 8 * scale) * dpr;
           ctx.shadowOffsetX = 0;
-          ctx.shadowOffsetY = 2 * dpr;
+          ctx.shadowOffsetY = Math.max(0.5, 2 * scale) * dpr;
           ctx.strokeStyle = 'rgba(0, 0, 0, 0.94)';
           ctx.lineWidth = strokeWidth;
           ctx.strokeText(line, centerX, y);

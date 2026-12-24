@@ -139,11 +139,22 @@ body.point-placement-mode #map {
   display: flex;
   flex-direction: column;
   align-items: center;
-  transform: translate(-50%, -100%);
+  transform-origin: center bottom;
+  transform: translate(-50%, -100%) scale(var(--point-scale, 1));
   pointer-events: auto;
   touch-action: none;
   cursor: grab;
+  transition: opacity 160ms ease;
   animation: pinDropIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.custom-point-marker.is-zoom-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.custom-point-marker.is-compact .custom-point-badge {
+  display: none;
 }
 
 .custom-point-marker.is-dragging {
@@ -171,15 +182,16 @@ body.point-placement-mode #map {
 @keyframes pinDropIn {
   from {
     opacity: 0;
-    transform: translate(-50%, -130%) scale(0.8);
+    transform: translate(-50%, -130%) scale(calc(var(--point-scale, 1) * 0.8));
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -100%) scale(1);
+    transform: translate(-50%, -100%) scale(var(--point-scale, 1));
   }
 }
 
 .custom-point-pin {
+  display: block;
   filter: drop-shadow(0 3px 6px rgba(2, 6, 23, 0.72));
   transition: transform var(--transition-fast), filter var(--transition-fast);
 }
@@ -189,7 +201,10 @@ body.point-placement-mode #map {
 }
 
 .custom-point-badge {
-  margin-top: 2px;
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
   padding: 2px 7px;
   border-radius: 6px;
   background: rgba(15, 23, 42, 0.9);
@@ -1049,7 +1064,8 @@ body.clean-capture-mode .clean-bar:not(.is-bar-hidden) {
 
 .map-note {
   position: relative;
-  transform: translate(-50%, -50%);
+  transform-origin: center center;
+  transform: translate(-50%, -50%) scale(var(--note-scale, 1));
   width: max-content;
   pointer-events: auto;
   touch-action: none;
@@ -1061,7 +1077,12 @@ body.clean-capture-mode .clean-bar:not(.is-bar-hidden) {
   border: 1.5px solid transparent;
   background: transparent;
   cursor: grab;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, opacity 160ms ease;
+}
+
+.map-note.is-zoom-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .map-note.is-dragging {
@@ -1125,7 +1146,7 @@ body.clean-capture-mode .clean-bar:not(.is-bar-hidden) {
   display: none;
 }
 
-/* Corner Resize Handle */
+/* Corner Resize Handle (counter-scaled so it stays comfortable to grab) */
 .note-resize-handle {
   position: absolute;
   right: -13px;
@@ -1142,18 +1163,20 @@ body.clean-capture-mode .clean-bar:not(.is-bar-hidden) {
   cursor: nwse-resize;
   touch-action: none;
   padding: 0;
+  transform: scale(var(--note-inv-scale, 1));
 }
 
 .map-note.is-selected:not(.is-editing) .note-resize-handle {
   display: grid;
 }
 
-/* Compact Floating Mini-Toolbar (A-, A+, Edit/Done, Delete) */
+/* Compact Floating Mini-Toolbar (counter-scaled so buttons stay crisp & tappable) */
 .note-toolbar {
   position: absolute;
   left: 50%;
   bottom: calc(100% + 10px);
-  transform: translateX(-50%);
+  transform-origin: center bottom;
+  transform: translateX(-50%) scale(var(--note-inv-scale, 1));
   display: none;
   align-items: center;
   gap: 4px;
@@ -1171,6 +1194,7 @@ body.clean-capture-mode .clean-bar:not(.is-bar-hidden) {
 .map-note.toolbar-below .note-toolbar {
   bottom: auto;
   top: calc(100% + 10px);
+  transform-origin: center top;
 }
 
 .map-note.is-selected .note-toolbar,
