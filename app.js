@@ -30,14 +30,11 @@
     // =========================================================================
     const els = {
       map: document.getElementById('map'),
-      notesLayer: document.getElementById('notesLayer'),
       wmsLoader: document.getElementById('wmsLoader'),
       coordBtn: document.getElementById('coordBtn'),
       coordText: document.getElementById('coordText'),
       btnClearSaved: document.getElementById('btnClearSaved'),
       savedCountLabel: document.getElementById('savedCountLabel'),
-      pointModeBanner: document.getElementById('pointModeBanner'),
-      btnCancelPointMode: document.getElementById('btnCancelPointMode'),
       btnZoomIn: document.getElementById('btnZoomIn'),
       btnZoomOut: document.getElementById('btnZoomOut'),
       zoomReadout: document.getElementById('zoomReadout'),
@@ -70,7 +67,7 @@
     };
 
     // =========================================================================
-    // Map & Layers Initialization
+    // Map, Native Panes & Layers Initialization
     // =========================================================================
     const map = L.map('map', {
       center: CONFIG.defaultCenter,
@@ -81,6 +78,13 @@
       preferCanvas: true,
       tapTolerance: 15
     });
+
+    // Native Leaflet panes inside .leaflet-map-pane so points & notes are
+    // physically welded to the map transform on every pan, fling, and zoom
+    const pointsPane = map.createPane('pointsPane');
+    pointsPane.style.zIndex = '650';
+    const notesPane = map.createPane('notesPane');
+    notesPane.style.zIndex = '660';
 
     L.control
       .scale({
@@ -129,7 +133,6 @@
       isLocating: false,
       isCapturing: false,
       isCleanMode: false,
-      isPointPlacementMode: false,
       userPosition: null, // { lat, lng, accuracy }
       userMarker: null,
       userPulse: null,
@@ -139,8 +142,8 @@
       lastShotFileName: null,
       toastTimer: null,
       wmsLoaderTimer: null,
-      notes: [], // { id, lat, lng, fontSize, text, el, textEl, inputEl, editBtn }
-      points: [], // { id, lat, lng, label, marker }
+      notes: [], // { id, lat, lng, fontSize, text, marker, el, textEl, inputEl, editBtn }
+      points: [], // { id, lat, lng, label, marker, badgeEl }
       selectedNoteId: null,
       nextNoteId: 1,
       nextPointId: 1
@@ -153,13 +156,16 @@
       return Math.min(max, Math.max(min, val));
     }
 
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+    function pauseMapInteraction() {
+      map.dragging.disable();
+      if (map.touchZoom) map.touchZoom.disable();
+      if (map.doubleClickZoom) map.doubleClickZoom.disable();
+    }
+
+    function resumeMapInteraction() {
+      map.dragging.enable();
+      if (map.touchZoom) map.touchZoom.enable();
+      if (map.doubleClickZoom) map.doubleClickZoom.enable();
     }
 
     function showToast(message, variant = 'default', duration = 2600) {
@@ -378,14 +384,10 @@
     // =========================================================================
     // Map Events & Primary Controls
     // =========================================================================
-    map.on('move zoom viewreset resize', () => {
-      syncAllNotePositions();
-    });
-
     map.on('zoomend', () => {
       updateZoomUi();
       updateCoordinateHud();
-      syncAllNotePositions();
+      updateSelectedNoteToolbarPlacement();
       if (state.isCleanMode) {
         els.cleanStampCoords.textContent = getStampCoordLine();
       }
@@ -395,9 +397,15 @@
       if (!state.userPosition) {
         updateCoordinateHud();
       }
-      syncAllNotePositions();
+      updateSelectedNoteToolbarPlacement();
       if (state.isCleanMode) {
         els.cleanStampCoords.textContent = getStampCoordLine();
+      }
+    });
+
+    map.on('click', () => {
+      if (state.isCleanMode && els.cleanBar.classList.contains('is-bar-hidden')) {
+        els.cleanBar.classList.remove('is-bar-hidden');
       }
     });
 
@@ -426,7 +434,7 @@
         els.layerLabel.textContent = 'Yol';
         els.iconLayerSatellite.classList.add('is-hidden');
         els.iconLayerStreet.classList.remove('is-hidden');
-        showToast('Yol haritasına geçildi', 'default', 1600);
+        showToast('Yol haritasına geçildi', 'default', 1500);
       } else {
         map.removeLayer(streetLayer);
         satelliteLayer.addTo(map);
@@ -435,7 +443,7 @@
         els.layerLabel.textContent = 'Uydu';
         els.iconLayerStreet.classList.add('is-hidden');
         els.iconLayerSatellite.classList.remove('is-hidden');
-        showToast('Uydu görünümüne geçildi', 'default', 1600);
+        showToast('Uydu görünümüne geçildi', 'default', 1500);
       }
 
       if (state.isParcelVisible) {
@@ -452,14 +460,14 @@
         els.btnParcel.classList.remove('is-parcel-active');
         els.btnParcel.setAttribute('aria-pressed', 'false');
         els.wmsLoader.classList.remove('is-loading');
-        showToast('Parsel katmanı gizlendi', 'default', 1600);
+        showToast('Parsel katmanı gizlendi', 'default', 1500);
       } else {
         tkgmWmsLayer.addTo(map);
         tkgmWmsLayer.bringToFront();
         state.isParcelVisible = true;
         els.btnParcel.classList.add('is-parcel-active');
         els.btnParcel.setAttribute('aria-pressed', 'true');
-        showToast('Parsel katmanı açıldı', 'default', 1600);
+        showToast('Parsel katmanı açıldı', 'default', 1500);
       }
     });
 
@@ -558,27 +566,8 @@
     });
 
     // =========================================================================
-    // Custom Points / Pins ("Nokta Ekle") — Saved to Device Storage
+    // Custom Points / Pins ("Nokta Ekle") — Direct Spawn + Smooth Touch Drag
     // =========================================================================
-    function buildPointIcon(label) {
-      const safeLabel = escapeHtml(label);
-      return L.divIcon({
-        className: 'custom-point-wrapper',
-        iconSize: [0, 0],
-        iconAnchor: [0, 0],
-        popupAnchor: [0, -34],
-        html: `
-          <div class="custom-point-marker">
-            <svg class="custom-point-pin" width="30" height="36" viewBox="0 0 30 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M15 2C8.37 2 3 7.37 3 14C3 22.8 15 34 15 34C15 34 27 22.8 27 14C27 7.37 21.63 2 15 2Z" fill="#f43f5e" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>
-              <circle cx="15" cy="13.5" r="4.5" fill="#ffffff"/>
-            </svg>
-            <span class="custom-point-badge">${safeLabel}</span>
-          </div>
-        `
-      });
-    }
-
     function buildPointPopupElement(point) {
       const wrap = document.createElement('div');
       wrap.className = 'point-popup';
@@ -605,7 +594,7 @@
         const trimmed = nextName.trim();
         if (!trimmed) return;
         point.label = trimmed.slice(0, 32);
-        point.marker.setIcon(buildPointIcon(point.label));
+        if (point.badgeEl) point.badgeEl.textContent = point.label;
         point.marker.setPopupContent(buildPointPopupElement(point));
         saveDataToStorage();
       });
@@ -656,29 +645,112 @@
         lat,
         lng,
         label: pointLabel,
-        marker: null
+        marker: null,
+        badgeEl: null
       };
 
+      const markerEl = document.createElement('div');
+      markerEl.className = 'custom-point-marker';
+      markerEl.dataset.pointId = String(point.id);
+      markerEl.innerHTML = `
+        <svg class="custom-point-pin" width="32" height="38" viewBox="0 0 30 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M15 2C8.37 2 3 7.37 3 14C3 22.8 15 34 15 34C15 34 27 22.8 27 14C27 7.37 21.63 2 15 2Z" fill="#f43f5e" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>
+          <circle cx="15" cy="13.5" r="4.5" fill="#ffffff"/>
+        </svg>
+      `;
+      const badgeEl = document.createElement('span');
+      badgeEl.className = 'custom-point-badge';
+      badgeEl.textContent = point.label;
+      markerEl.appendChild(badgeEl);
+      point.badgeEl = badgeEl;
+
       const marker = L.marker([lat, lng], {
-        icon: buildPointIcon(point.label),
-        draggable: true,
-        zIndexOffset: 650
+        pane: 'pointsPane',
+        interactive: false,
+        icon: L.divIcon({
+          className: 'custom-point-wrapper',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+          popupAnchor: [0, -36],
+          html: ''
+        })
       }).addTo(map);
+
+      const containerEl = marker.getElement();
+      containerEl.appendChild(markerEl);
+
+      L.DomEvent.disableClickPropagation(markerEl);
+      L.DomEvent.disableScrollPropagation(markerEl);
 
       marker.bindPopup(() => buildPointPopupElement(point), {
         closeButton: true,
         autoPanPadding: [24, 90]
       });
 
-      marker.on('dragend', () => {
-        const pos = marker.getLatLng();
-        point.lat = pos.lat;
-        point.lng = pos.lng;
-        if (marker.isPopupOpen()) {
-          marker.setPopupContent(buildPointPopupElement(point));
-        }
-        saveDataToStorage();
+      // Unified touch & mouse drag directly updating Leaflet marker LatLng
+      let dragCtx = null;
+
+      markerEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        e.stopPropagation();
+        e.preventDefault();
+        deselectAllNotes();
+        markerEl.setPointerCapture(e.pointerId);
+        pauseMapInteraction();
+
+        const mapRect = els.map.getBoundingClientRect();
+        const startPt = map.latLngToContainerPoint([point.lat, point.lng]);
+        dragCtx = {
+          pointerId: e.pointerId,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          offsetX: e.clientX - mapRect.left - startPt.x,
+          offsetY: e.clientY - mapRect.top - startPt.y,
+          moved: false
+        };
       });
+
+      markerEl.addEventListener('pointermove', (e) => {
+        if (!dragCtx || dragCtx.pointerId !== e.pointerId) return;
+        e.stopPropagation();
+
+        const dist = Math.hypot(e.clientX - dragCtx.startClientX, e.clientY - dragCtx.startClientY);
+        if (!dragCtx.moved && dist > 5) {
+          dragCtx.moved = true;
+          markerEl.classList.add('is-dragging');
+          marker.closePopup();
+          marker.setZIndexOffset(500);
+        }
+
+        if (dragCtx.moved) {
+          const mapRect = els.map.getBoundingClientRect();
+          const targetX = clampNumber(e.clientX - mapRect.left - dragCtx.offsetX, 16, mapRect.width - 16);
+          const targetY = clampNumber(e.clientY - mapRect.top - dragCtx.offsetY, 16, mapRect.height - 16);
+          const nextLatLng = map.containerPointToLatLng([targetX, targetY]);
+          point.lat = nextLatLng.lat;
+          point.lng = nextLatLng.lng;
+          marker.setLatLng(nextLatLng);
+        }
+      });
+
+      const finishPointPointer = (e) => {
+        if (!dragCtx || dragCtx.pointerId !== e.pointerId) return;
+        const wasMoved = dragCtx.moved;
+        dragCtx = null;
+        markerEl.classList.remove('is-dragging');
+        marker.setZIndexOffset(0);
+        resumeMapInteraction();
+
+        if (wasMoved) {
+          saveDataToStorage();
+        } else {
+          marker.setPopupContent(buildPointPopupElement(point));
+          marker.openPopup();
+        }
+      };
+
+      markerEl.addEventListener('pointerup', finishPointPointer);
+      markerEl.addEventListener('pointercancel', finishPointPointer);
 
       point.marker = marker;
       state.points.push(point);
@@ -692,63 +764,37 @@
       return point;
     }
 
-    function enterPointPlacementMode() {
-      deselectAllNotes();
-      map.closePopup();
-      state.isPointPlacementMode = true;
-      document.body.classList.add('point-placement-mode');
-      els.btnAddPoint.classList.add('is-placing');
-      els.btnAddPoint.setAttribute('aria-pressed', 'true');
-      els.pointModeBanner.classList.remove('is-hidden');
-    }
-
-    function exitPointPlacementMode() {
-      state.isPointPlacementMode = false;
-      document.body.classList.remove('point-placement-mode');
-      els.btnAddPoint.classList.remove('is-placing');
-      els.btnAddPoint.setAttribute('aria-pressed', 'false');
-      els.pointModeBanner.classList.add('is-hidden');
-    }
-
     els.btnAddPoint.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (state.isPointPlacementMode) {
-        exitPointPlacementMode();
-      } else {
-        enterPointPlacementMode();
-      }
-    });
+      deselectAllNotes();
+      map.closePopup();
 
-    els.btnCancelPointMode.addEventListener('click', (e) => {
-      e.stopPropagation();
-      exitPointPlacementMode();
-    });
+      // Drop new pin immediately in the center of the visible map (slight stagger if multiple)
+      const mapRect = els.map.getBoundingClientRect();
+      const offset = (state.points.length % 4) * 18;
+      const spawnPt = L.point(
+        Math.round(mapRect.width / 2) + offset,
+        Math.round(mapRect.height * 0.45) + offset
+      );
+      const spawnLatLng = map.containerPointToLatLng(spawnPt);
 
-    map.on('click', (e) => {
-      if (state.isCleanMode && els.cleanBar.classList.contains('is-bar-hidden')) {
-        els.cleanBar.classList.remove('is-bar-hidden');
-        return;
-      }
-
-      if (state.isPointPlacementMode) {
-        const point = createCustomPoint(e.latlng.lat, e.latlng.lng);
-        exitPointPlacementMode();
-        showToast(`${point.label} işaretlendi`, 'success', 2000);
-      }
+      const point = createCustomPoint(spawnLatLng.lat, spawnLatLng.lng);
+      showToast(`${point.label} eklendi — sürükleyip istediğiniz yere bırakın`, 'success', 2600);
     });
 
     // =========================================================================
-    // Geo-Anchored Floating Transparent Notes (Instagram-Style + Saved)
+    // Native Leaflet Geo-Locked Transparent Notes (Instagram-Style + Saved)
     // =========================================================================
-    function syncNotePosition(note) {
+    function updateNoteToolbarPlacement(note) {
+      if (!note || !note.el) return;
       const pt = map.latLngToContainerPoint([note.lat, note.lng]);
-      note.el.style.left = `${pt.x}px`;
-      note.el.style.top = `${pt.y}px`;
-      note.el.classList.toggle('toolbar-below', pt.y < 120);
+      note.el.classList.toggle('toolbar-below', pt.y < 130);
     }
 
-    function syncAllNotePositions() {
-      state.notes.forEach((note) => syncNotePosition(note));
+    function updateSelectedNoteToolbarPlacement() {
+      if (state.selectedNoteId === null) return;
+      const selected = state.notes.find((n) => n.id === state.selectedNoteId);
+      if (selected) updateNoteToolbarPlacement(selected);
     }
 
     function applyNoteFontSize(note, nextSize, { skipSave = false } = {}) {
@@ -781,7 +827,9 @@
       if (state.selectedNoteId === note.id) {
         state.selectedNoteId = null;
       }
-      note.el.remove();
+      if (note.marker) {
+        map.removeLayer(note.marker);
+      }
       if (!skipSave) {
         saveDataToStorage();
       } else {
@@ -804,14 +852,16 @@
       note.textEl.textContent = note.text;
       if (keepSelected) {
         note.el.classList.add('is-selected');
+        note.marker.setZIndexOffset(500);
         state.selectedNoteId = note.id;
       } else {
         note.el.classList.remove('is-selected');
+        note.marker.setZIndexOffset(0);
         if (state.selectedNoteId === note.id) {
           state.selectedNoteId = null;
         }
       }
-      syncNotePosition(note);
+      updateNoteToolbarPlacement(note);
       saveDataToStorage();
     }
 
@@ -821,6 +871,7 @@
           finishEditingNote(note, { keepSelected: false });
         } else {
           note.el.classList.remove('is-selected');
+          note.marker.setZIndexOffset(0);
         }
       });
       state.selectedNoteId = null;
@@ -833,12 +884,14 @@
             finishEditingNote(other, { keepSelected: false });
           } else {
             other.el.classList.remove('is-selected');
+            other.marker.setZIndexOffset(0);
           }
         }
       });
       state.selectedNoteId = note.id;
       note.el.classList.add('is-selected');
-      syncNotePosition(note);
+      note.marker.setZIndexOffset(500);
+      updateNoteToolbarPlacement(note);
     }
 
     function startEditingNote(note) {
@@ -848,7 +901,7 @@
       note.editBtn.textContent = 'Tamam';
       note.editBtn.classList.add('note-tool-btn--done');
       autoSizeNoteInput(note);
-      syncNotePosition(note);
+      updateNoteToolbarPlacement(note);
 
       requestAnimationFrame(() => {
         note.inputEl.focus();
@@ -871,17 +924,18 @@
       skipSave = false
     } = {}) {
       if (startEditing) {
-        exitPointPlacementMode();
         deselectAllNotes();
+        map.closePopup();
       }
 
       let noteLat = lat;
       let noteLng = lng;
       if (typeof noteLat !== 'number' || typeof noteLng !== 'number') {
+        const mapRect = els.map.getBoundingClientRect();
         const offset = (state.notes.length % 4) * 24;
         const anchorPt = L.point(
-          Math.round(window.innerWidth / 2),
-          Math.round(window.innerHeight * 0.38) + offset
+          Math.round(mapRect.width / 2),
+          Math.round(mapRect.height * 0.38) + offset
         );
         const anchorLatLng = map.containerPointToLatLng(anchorPt);
         noteLat = anchorLatLng.lat;
@@ -899,6 +953,7 @@
         lng: noteLng,
         fontSize,
         text,
+        marker: null,
         el: null,
         textEl: null,
         inputEl: null,
@@ -962,12 +1017,28 @@
 
       el.append(toolbar, textEl, inputEl, resizeHandle);
 
+      // Attach note directly as a native Leaflet marker inside notesPane
+      const marker = L.marker([note.lat, note.lng], {
+        pane: 'notesPane',
+        interactive: false,
+        icon: L.divIcon({
+          className: 'map-note-marker-wrap',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+          html: ''
+        })
+      }).addTo(map);
+
+      marker.getElement().appendChild(el);
+      L.DomEvent.disableClickPropagation(el);
+      L.DomEvent.disableScrollPropagation(el);
+
+      note.marker = marker;
       note.el = el;
       note.textEl = textEl;
       note.inputEl = inputEl;
       note.editBtn = btnEdit;
 
-      // Prevent toolbar clicks from triggering drag, map pan, or mobile keyboard collapse
       toolbar.addEventListener('pointerdown', (e) => e.stopPropagation());
       btnSmaller.addEventListener('pointerdown', (e) => e.preventDefault());
       btnLarger.addEventListener('pointerdown', (e) => e.preventDefault());
@@ -997,6 +1068,7 @@
       });
 
       inputEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+      inputEl.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
       inputEl.addEventListener('input', () => {
         note.text = inputEl.value;
         autoSizeNoteInput(note);
@@ -1007,13 +1079,17 @@
         e.stopPropagation();
         e.preventDefault();
         resizeHandle.setPointerCapture(e.pointerId);
+        pauseMapInteraction();
 
-        const noteScreenPt = map.latLngToContainerPoint([note.lat, note.lng]);
-        const startDist = Math.max(24, Math.hypot(e.clientX - noteScreenPt.x, e.clientY - noteScreenPt.y));
+        const mapRect = els.map.getBoundingClientRect();
+        const centerPt = map.latLngToContainerPoint([note.lat, note.lng]);
+        const cx = mapRect.left + centerPt.x;
+        const cy = mapRect.top + centerPt.y;
+        const startDist = Math.max(24, Math.hypot(e.clientX - cx, e.clientY - cy));
         const startFont = note.fontSize;
 
         const onMove = (ev) => {
-          const currDist = Math.max(12, Math.hypot(ev.clientX - noteScreenPt.x, ev.clientY - noteScreenPt.y));
+          const currDist = Math.max(12, Math.hypot(ev.clientX - cx, ev.clientY - cy));
           applyNoteFontSize(note, startFont * (currDist / startDist), { skipSave: true });
         };
 
@@ -1021,6 +1097,7 @@
           resizeHandle.removeEventListener('pointermove', onMove);
           resizeHandle.removeEventListener('pointerup', onEnd);
           resizeHandle.removeEventListener('pointercancel', onEnd);
+          resumeMapInteraction();
           saveDataToStorage();
         };
 
@@ -1029,7 +1106,7 @@
         resizeHandle.addEventListener('pointercancel', onEnd);
       });
 
-      // Drag to move (updates geo lat/lng) + 2-finger pinch resize + tap again to edit
+      // Unified touch & mouse drag (updates Leaflet marker LatLng directly) + 2-finger pinch resize
       const activePointers = new Map();
       let dragState = null;
       let pinchState = null;
@@ -1037,21 +1114,25 @@
       el.addEventListener('pointerdown', (e) => {
         if (el.classList.contains('is-editing')) return;
         if (e.target.closest('.note-toolbar') || e.target.closest('.note-resize-handle')) return;
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
 
         e.stopPropagation();
+        e.preventDefault();
         el.setPointerCapture(e.pointerId);
+        pauseMapInteraction();
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (activePointers.size === 1) {
           const wasAlreadySelected = state.selectedNoteId === note.id;
           selectNote(note);
+          const mapRect = els.map.getBoundingClientRect();
           const originPt = map.latLngToContainerPoint([note.lat, note.lng]);
           dragState = {
             pointerId: e.pointerId,
-            startX: e.clientX,
-            startY: e.clientY,
-            originX: originPt.x,
-            originY: originPt.y,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            offsetX: e.clientX - mapRect.left - originPt.x,
+            offsetY: e.clientY - mapRect.top - originPt.y,
             moved: false,
             wasAlreadySelected
           };
@@ -1068,6 +1149,7 @@
 
       el.addEventListener('pointermove', (e) => {
         if (!activePointers.has(e.pointerId)) return;
+        e.stopPropagation();
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (pinchState && activePointers.size === 2) {
@@ -1078,19 +1160,20 @@
         }
 
         if (dragState && dragState.pointerId === e.pointerId) {
-          const dx = e.clientX - dragState.startX;
-          const dy = e.clientY - dragState.startY;
-          if (!dragState.moved && Math.hypot(dx, dy) > 6) {
+          const dist = Math.hypot(e.clientX - dragState.startClientX, e.clientY - dragState.startClientY);
+          if (!dragState.moved && dist > 6) {
             dragState.moved = true;
             el.classList.add('is-dragging');
           }
           if (dragState.moved) {
-            const nextX = clampNumber(dragState.originX + dx, 24, window.innerWidth - 24);
-            const nextY = clampNumber(dragState.originY + dy, 24, window.innerHeight - 24);
-            const nextLatLng = map.containerPointToLatLng([nextX, nextY]);
+            const mapRect = els.map.getBoundingClientRect();
+            const targetX = clampNumber(e.clientX - mapRect.left - dragState.offsetX, 20, mapRect.width - 20);
+            const targetY = clampNumber(e.clientY - mapRect.top - dragState.offsetY, 20, mapRect.height - 20);
+            const nextLatLng = map.containerPointToLatLng([targetX, targetY]);
             note.lat = nextLatLng.lat;
             note.lng = nextLatLng.lng;
-            syncNotePosition(note);
+            marker.setLatLng(nextLatLng);
+            updateNoteToolbarPlacement(note);
           }
         }
       });
@@ -1098,6 +1181,10 @@
       const handlePointerEnd = (e) => {
         if (!activePointers.has(e.pointerId)) return;
         activePointers.delete(e.pointerId);
+
+        if (activePointers.size === 0) {
+          resumeMapInteraction();
+        }
 
         if (pinchState && activePointers.size < 2) {
           pinchState = null;
@@ -1127,10 +1214,9 @@
         }
       });
 
-      els.notesLayer.appendChild(el);
       state.notes.push(note);
       applyNoteFontSize(note, note.fontSize, { skipSave: true });
-      syncNotePosition(note);
+      updateNoteToolbarPlacement(note);
 
       if (startEditing) {
         startEditingNote(note);
@@ -1285,7 +1371,6 @@
         const pinH = 31 * dpr;
         const headY = y - pinH + r;
 
-        // Teardrop coral-red pin with white border
         ctx.save();
         ctx.shadowColor = 'rgba(2, 6, 23, 0.65)';
         ctx.shadowBlur = 7 * dpr;
@@ -1305,13 +1390,11 @@
         ctx.lineWidth = 2.5 * dpr;
         ctx.stroke();
 
-        // Inner white circle
         ctx.beginPath();
         ctx.arc(x, headY, 4.3 * dpr, 0, Math.PI * 2);
         ctx.fillStyle = '#ffffff';
         ctx.fill();
 
-        // Compact dark badge label below the pin tip
         if (point.label) {
           const fontSize = Math.round(11 * dpr);
           ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
@@ -1607,7 +1690,7 @@
       // 4. Custom marked points (coral-red pins + labels)
       drawCustomPointsOnCanvas(ctx, mapRect, dpr);
 
-      // 5. Geo-anchored floating orange notes
+      // 5. Geo-locked floating orange notes
       drawNotesOnCanvas(ctx, mapRect, dpr);
 
       // 6. North arrow, Scale bar, Date/Time & Coordinate Stamp
@@ -1663,7 +1746,8 @@
       els.previewSubtitle.textContent = `${dt.label} • ${getStampCoordLine()}`;
 
       if (baseOnly) {
-        els.previewNote.textContent = 'Not: TKGM sunucusu nedeniyle yalnızca altlık harita, not/nokta ve konum dışa aktarıldı.';
+        els.previewNote.textContent =
+          'Not: TKGM sunucusu nedeniyle yalnızca altlık harita, not/nokta ve konum dışa aktarıldı.';
         els.previewNote.classList.remove('is-hidden');
       } else {
         els.previewNote.classList.add('is-hidden');
@@ -1724,7 +1808,6 @@
     // Clean Capture Mode (Seamless Fallback When TKGM Blocks CORS)
     // =========================================================================
     function enterCleanCaptureMode() {
-      exitPointPlacementMode();
       deselectAllNotes();
       map.closePopup();
       const dt = getFormattedDateTime();
@@ -1763,7 +1846,6 @@
     // =========================================================================
     async function handleCapture({ baseOnly = false } = {}) {
       if (state.isCapturing) return;
-      exitPointPlacementMode();
       deselectAllNotes();
       map.closePopup();
       await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -1802,8 +1884,6 @@
       if (e.key === 'Escape') {
         if (isTypingInInput || state.selectedNoteId !== null) {
           deselectAllNotes();
-        } else if (state.isPointPlacementMode) {
-          exitPointPlacementMode();
         } else if (els.previewModal.classList.contains('is-open')) {
           closePreviewModal();
         } else if (state.isCleanMode) {

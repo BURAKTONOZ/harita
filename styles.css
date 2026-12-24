@@ -128,10 +128,10 @@ body.point-placement-mode #map {
   color: rgba(186, 230, 253, 0.9) !important;
 }
 
-/* Custom Coral-Red Point Pin Marker */
+/* Custom Coral-Red Point Pin Marker (Native Leaflet Pane) */
 .custom-point-wrapper {
-  background: transparent;
-  border: none;
+  background: transparent !important;
+  border: none !important;
 }
 
 .custom-point-marker {
@@ -141,11 +141,47 @@ body.point-placement-mode #map {
   align-items: center;
   transform: translate(-50%, -100%);
   pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  animation: pinDropIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.custom-point-marker.is-dragging {
+  cursor: grabbing;
+}
+
+.custom-point-marker.is-dragging .custom-point-pin {
+  transform: translateY(-6px) scale(1.14);
+  filter: drop-shadow(0 10px 14px rgba(2, 6, 23, 0.78));
+}
+
+.custom-point-marker.is-dragging::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: rgba(244, 63, 94, 0.45);
+  border: 2px solid #ffffff;
+}
+
+@keyframes pinDropIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -130%) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -100%) scale(1);
+  }
 }
 
 .custom-point-pin {
   filter: drop-shadow(0 3px 6px rgba(2, 6, 23, 0.72));
-  transition: transform var(--transition-fast);
+  transition: transform var(--transition-fast), filter var(--transition-fast);
 }
 
 .custom-point-marker:hover .custom-point-pin {
@@ -1002,20 +1038,19 @@ body.clean-capture-mode .clean-bar:not(.is-bar-hidden) {
 }
 
 /* ==========================================================================
-   Geo-Anchored Floating Transparent Map Notes (Instagram-Style)
+   Native Leaflet Geo-Locked Transparent Map Notes (Instagram-Style)
    ========================================================================== */
 
-.notes-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 860;
-  pointer-events: none;
-  overflow: hidden;
+.map-note-marker-wrap {
+  background: transparent !important;
+  border: none !important;
+  overflow: visible !important;
 }
 
 .map-note {
-  position: absolute;
+  position: relative;
   transform: translate(-50%, -50%);
+  width: max-content;
   pointer-events: auto;
   touch-action: none;
   user-select: none;
@@ -1202,23 +1237,57 @@ body.clean-capture-mode .note-resize-handle {
 }
 
 /* ==========================================================================
-   Responsive Breakpoints (Tablets & Desktops)
+   Responsive Breakpoints (Phones Icon-Only vs Tablets/Desktops Icon + Label)
    ========================================================================== */
 
-@media (min-width: 640px) {
+@media (max-width: 540px) {
+  .action-dock {
+    width: min(392px, calc(100vw - 20px));
+    padding: 5px;
+    gap: 5px;
+    bottom: calc(12px + var(--safe-bottom));
+    border-radius: 18px;
+  }
+
+  .dock-btn {
+    height: 48px;
+    padding: 0;
+    gap: 0;
+    border-radius: 12px;
+  }
+
+  .dock-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .dock-label {
+    display: none;
+  }
+
+  .side-rail {
+    bottom: calc(82px + var(--safe-bottom));
+  }
+
+  .leaflet-control-scale {
+    margin: 0 0 calc(80px + var(--safe-bottom)) calc(12px + var(--safe-left)) !important;
+  }
+}
+
+@media (min-width: 541px) {
   .modal-backdrop {
     align-items: center;
   }
 
   .action-dock {
-    width: min(560px, calc(100vw - 32px));
+    width: min(580px, calc(100vw - 32px));
     padding: 6px;
     gap: 6px;
     bottom: calc(16px + var(--safe-bottom));
   }
 
   .dock-btn {
-    height: 56px;
+    height: 58px;
     font-size: 11px;
   }
 
@@ -1229,18 +1298,6 @@ body.clean-capture-mode .note-resize-handle {
 
   .leaflet-control-scale {
     margin: 0 0 calc(20px + var(--safe-bottom)) calc(18px + var(--safe-left)) !important;
-  }
-}
-
-@media (max-width: 360px) {
-  .action-dock {
-    gap: 3px;
-    padding: 4px;
-  }
-
-  .dock-btn {
-    font-size: 9.5px;
-    height: 50px;
   }
 }
 

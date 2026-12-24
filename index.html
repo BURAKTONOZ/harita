@@ -18,14 +18,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <!-- Full-viewport interactive map -->
   <main id="map" aria-label="TKGM Parsel ve Uydu Haritası"></main>
-
-  <!-- Transparent overlay layer for geo-anchored draggable/resizable field notes -->
-  <div class="notes-layer" id="notesLayer" aria-label="Harita notları"></div>
 
   <!-- Top HUD: Brand + Live Coordinates (left) & Saved Items Clear pill (right, auto-hidden when empty) -->
   <header class="top-hud" id="topHud">
@@ -58,13 +55,6 @@
     </button>
   </header>
 
-  <!-- Point Placement Mode Helper Pill -->
-  <div class="mode-banner glass-panel is-hidden" id="pointModeBanner" role="status" aria-live="polite">
-    <span class="mode-banner-dot" aria-hidden="true"></span>
-    <span class="mode-banner-text">İşaretlemek istediğiniz yere dokunun</span>
-    <button type="button" class="mode-cancel-btn" id="btnCancelPointMode">İptal</button>
-  </div>
-
   <!-- Right-side compact Zoom + / - control -->
   <aside class="side-rail" id="sideRail" aria-label="Harita yakınlaştırma kontrolleri">
     <div class="zoom-group glass-panel">
@@ -83,43 +73,43 @@
     </div>
   </aside>
 
-  <!-- Bottom mobile-friendly 6-tool action dock -->
+  <!-- Bottom mobile-friendly 6-tool action dock (icon-only on narrow phones, icon + label on tablets/desktop) -->
   <nav class="action-dock glass-panel" id="actionDock" aria-label="Ana saha araçları">
-    <button type="button" class="dock-btn" id="btnLayer" title="Uydu ve yol haritası arasında geçiş yap">
-      <svg id="iconLayerSatellite" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <button type="button" class="dock-btn" id="btnLayer" aria-label="Uydu ve yol haritası geçişi" title="Uydu / Yol">
+      <svg id="iconLayerSatellite" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="10"/>
         <line x1="2" y1="12" x2="22" y2="12"/>
         <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
       </svg>
-      <svg id="iconLayerStreet" class="is-hidden" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg id="iconLayerStreet" class="is-hidden" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 19 8 5"/>
         <path d="M20 19 16 5"/>
         <path d="M12 7v2"/>
         <path d="M12 13v2"/>
         <path d="M12 18v1"/>
       </svg>
-      <span id="layerLabel">Uydu</span>
+      <span class="dock-label" id="layerLabel">Uydu</span>
     </button>
 
-    <button type="button" class="dock-btn is-parcel-active" id="btnParcel" aria-pressed="true" title="TKGM parsel katmanını aç / kapat">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <button type="button" class="dock-btn is-parcel-active" id="btnParcel" aria-pressed="true" aria-label="TKGM parsel katmanı" title="Parsel">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <polygon points="12 2 2 7 12 12 22 7 12 2"/>
         <polyline points="2 17 12 22 22 17"/>
         <polyline points="2 12 12 17 22 12"/>
       </svg>
-      <span>Parsel</span>
+      <span class="dock-label">Parsel</span>
     </button>
 
-    <button type="button" class="dock-btn dock-btn--primary" id="btnShot" title="Tarih ve konum damgalı ekran görüntüsü kaydet">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <button type="button" class="dock-btn dock-btn--primary" id="btnShot" aria-label="Ekran görüntüsü kaydet" title="Kaydet">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
         <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
         <circle cx="12" cy="13" r="4"/>
       </svg>
-      <span id="shotLabel">Kaydet</span>
+      <span class="dock-label" id="shotLabel">Kaydet</span>
     </button>
 
-    <button type="button" class="dock-btn" id="btnLocate" title="Mevcut GPS konumumu bul">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <button type="button" class="dock-btn" id="btnLocate" aria-label="Mevcut GPS konumumu bul" title="Konum">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="3"/>
         <circle cx="12" cy="12" r="7"/>
         <line x1="12" y1="2" x2="12" y2="5"/>
@@ -127,24 +117,24 @@
         <line x1="2" y1="12" x2="5" y2="12"/>
         <line x1="19" y1="12" x2="22" y2="12"/>
       </svg>
-      <span id="locateLabel">Konum</span>
+      <span class="dock-label" id="locateLabel">Konum</span>
     </button>
 
-    <button type="button" class="dock-btn dock-btn--note" id="btnAddNote" title="Harita üzerine sabit not ekle">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <button type="button" class="dock-btn dock-btn--note" id="btnAddNote" aria-label="Harita üzerine sabit not ekle" title="Not Ekle">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="4 7 4 4 20 4 20 7"/>
         <line x1="9" y1="20" x2="15" y2="20"/>
         <line x1="12" y1="4" x2="12" y2="20"/>
       </svg>
-      <span>Not</span>
+      <span class="dock-label">Not</span>
     </button>
 
-    <button type="button" class="dock-btn dock-btn--point" id="btnAddPoint" aria-pressed="false" title="Harita üzerine özel nokta işaretle">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <button type="button" class="dock-btn dock-btn--point" id="btnAddPoint" aria-label="Harita üzerine taşınabilir nokta ekle" title="Nokta Ekle">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
         <circle cx="12" cy="10" r="3"/>
       </svg>
-      <span>Nokta</span>
+      <span class="dock-label">Nokta</span>
     </button>
   </nav>
 
@@ -232,6 +222,6 @@
       document.body.appendChild(fallbackJs);
     }
   </script>
-  <script src="app.js"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
