@@ -293,14 +293,14 @@ body {
   flex-direction: column;
   border-radius: var(--radius-md);
   overflow: hidden;
-  width: 48px;
+  width: 52px;
 }
 
 .rail-btn {
   appearance: none;
   background: transparent;
   border: none;
-  width: 48px;
+  width: 52px;
   height: 46px;
   display: grid;
   place-items: center;
@@ -337,25 +337,50 @@ body {
   background: rgba(2, 6, 23, 0.26);
 }
 
+.note-add-btn,
 .parcel-btn {
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 50px;
+  background: var(--surface-glass);
   border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   color: var(--text-secondary);
   position: relative;
 }
 
+.note-add-btn .rail-label,
 .parcel-btn .rail-label {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   text-transform: uppercase;
   line-height: 1;
+  white-space: nowrap;
+}
+
+.note-add-btn {
+  color: #ff9a2e;
+  border-color: rgba(255, 140, 26, 0.36);
+}
+
+.note-add-btn:hover {
+  background: rgba(255, 140, 26, 0.14);
+  color: #ffb25c;
+}
+
+.note-add-btn.has-notes::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff8c1a;
 }
 
 .parcel-btn.is-active {
@@ -803,6 +828,206 @@ body.clean-capture-mode .clean-bar:not(.is-bar-hidden) {
   background: rgba(14, 165, 233, 0.25);
   border-color: rgba(56, 189, 248, 0.45);
   color: #e0f2fe;
+}
+
+/* ==========================================================================
+   Floating Transparent Map Notes (Instagram-Style Draggable & Resizable)
+   ========================================================================== */
+
+.notes-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 860;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.map-note {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  min-width: 96px;
+  max-width: min(86vw, 520px);
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  cursor: grab;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.map-note.is-dragging {
+  cursor: grabbing;
+}
+
+.map-note.is-selected,
+.map-note.is-editing {
+  z-index: 20;
+  border-color: rgba(255, 145, 0, 0.85);
+  border-style: dashed;
+  background: rgba(15, 23, 42, 0.14);
+}
+
+.map-note-text,
+.map-note-input {
+  display: block;
+  width: 100%;
+  font-family: var(--font-sans);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: #ff8c1a;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.5px rgba(0, 0, 0, 0.92);
+  text-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.9),
+    0 0 2px rgba(0, 0, 0, 0.98);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.map-note-text {
+  min-height: 1.18em;
+}
+
+.map-note-input {
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+  caret-color: #ffffff;
+  user-select: text;
+  min-width: 150px;
+}
+
+.map-note-input::placeholder {
+  color: rgba(255, 168, 76, 0.72);
+  -webkit-text-stroke: 2px rgba(0, 0, 0, 0.78);
+}
+
+.map-note:not(.is-editing) .map-note-input {
+  display: none;
+}
+
+.map-note.is-editing .map-note-text {
+  display: none;
+}
+
+/* Corner Resize Handle */
+.note-resize-handle {
+  position: absolute;
+  right: -13px;
+  bottom: -13px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ff8c1a;
+  color: #0f172a;
+  border: 2px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(2, 6, 23, 0.6);
+  display: none;
+  place-items: center;
+  cursor: nwse-resize;
+  touch-action: none;
+  padding: 0;
+}
+
+.map-note.is-selected:not(.is-editing) .note-resize-handle {
+  display: grid;
+}
+
+/* Compact Floating Mini-Toolbar (A-, A+, Edit/Done, Delete) */
+.note-toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  white-space: nowrap;
+  z-index: 30;
+}
+
+.map-note.toolbar-below .note-toolbar {
+  bottom: auto;
+  top: calc(100% + 10px);
+}
+
+.map-note.is-selected .note-toolbar,
+.map-note.is-editing .note-toolbar {
+  display: inline-flex;
+}
+
+.note-tool-btn {
+  appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  height: 32px;
+  min-width: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background var(--transition-fast), transform var(--transition-fast);
+}
+
+.note-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.note-tool-btn:active {
+  transform: scale(0.93);
+}
+
+.note-tool-btn--done {
+  background: rgba(16, 185, 129, 0.28);
+  color: #6ee7b7;
+}
+
+.note-tool-btn--done:hover {
+  background: rgba(16, 185, 129, 0.4);
+}
+
+.note-tool-btn--delete {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fda4af;
+}
+
+.note-tool-btn--delete:hover {
+  background: rgba(244, 63, 94, 0.36);
+}
+
+/* Keep notes pure & borderless during Clean Capture Mode */
+body.clean-capture-mode .map-note {
+  border-color: transparent !important;
+  background: transparent !important;
+  pointer-events: none;
+}
+
+body.clean-capture-mode .note-toolbar,
+body.clean-capture-mode .note-resize-handle {
+  display: none !important;
 }
 
 /* ==========================================================================

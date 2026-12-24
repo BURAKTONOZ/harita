@@ -11,6 +11,7 @@ Saha ekiplerinin telefon ve tablet üzerinden mevcut konumlarını kolayca bulma
 - **Konum Bulma (GPS):** Yüksek hassasiyetli konum tespiti, doğruluk çemberi, canlı koordinat göstergesi ve tek tıkla koordinat kopyalama.
 - **Ergonomik Yakınlaştırma (`+` / `-`):** Telefon ve tablette tek elle kolay kullanım için büyük dokunma alanları ve canlı zoom göstergesi.
 - **Tek Tıkla Ekran Görüntüsü:** Tarih, saat, GPS koordinatı, ölçek çubuğu ve kuzey işareti eklenmiş yüksek çözünürlüklü PNG oluşturma; mobil cihazlarda WhatsApp/Galeri için doğrudan **Paylaş** desteği ve WMS sunucusu CORS kısıtı uyguladığında otomatik **Temiz Çekim Modu**.
+- **Harita Üzerine Not Ekleme:** Şeffaf arka planlı, kalın parlak turuncu notlar ekleyip sürükleyerek taşıma, iki parmakla veya `A−`/`A+`/köşe tutamacı ile büyütüp küçültme, tekrar dokunup düzenleme ve notlarla birlikte ekran görüntüsü alma (sayfa yenilendiğinde harita otomatik temizlenir).
 - **Ana Ekrana Ekleme (PWA):** Telefon ve tabletlerde tarayıcı menüsünden "Ana Ekrana Ekle" ile tam ekran uygulama gibi kullanılabilir.
 
 ## Dosya Yapısı

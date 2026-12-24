@@ -25,12 +25,14 @@
   // =========================================================================
   const els = {
     map: document.getElementById('map'),
+    notesLayer: document.getElementById('notesLayer'),
     wmsLoader: document.getElementById('wmsLoader'),
     coordBtn: document.getElementById('coordBtn'),
     coordText: document.getElementById('coordText'),
     btnZoomIn: document.getElementById('btnZoomIn'),
     btnZoomOut: document.getElementById('btnZoomOut'),
     zoomReadout: document.getElementById('zoomReadout'),
+    btnAddNote: document.getElementById('btnAddNote'),
     btnParcel: document.getElementById('btnParcel'),
     btnLayer: document.getElementById('btnLayer'),
     iconLayerSatellite: document.getElementById('iconLayerSatellite'),
@@ -125,7 +127,10 @@
     lastShotUrl: null,
     lastShotFileName: null,
     toastTimer: null,
-    wmsLoaderTimer: null
+    wmsLoaderTimer: null,
+    notes: [],
+    selectedNoteId: null,
+    nextNoteId: 1
   };
 
   // =========================================================================
@@ -702,11 +707,14 @@
     // 3. Draw GPS location marker & accuracy circle
     drawUserMarkerOnCanvas(ctx, dpr);
 
-    // 4. Draw North arrow, Scale bar, Date/Time & Coordinate Stamp
+    // 4. Draw user's floating transparent orange notes
+    drawNotesOnCanvas(ctx, mapRect, dpr);
+
+    // 5. Draw North arrow, Scale bar, Date/Time & Coordinate Stamp
     const dt = getFormattedDateTime();
     drawMapOverlaysOnCanvas(ctx, canvas.width, canvas.height, dpr, dt);
 
-    // 5. Export PNG Blob
+    // 6. Export PNG Blob
     const blob = await new Promise((resolve, reject) => {
       try {
         canvas.toBlob((b) => {
@@ -725,6 +733,479 @@
       baseOnly
     };
   }
+
+  // =========================================================================
+  // Floating Transparent Map Notes (Instagram-Style)
+  // =========================================================================
+  const NOTE_MIN_FONT = 14;
+  const NOTE_MAX_FONT = 72;
+  const NOTE_DEFAULT_FONT = 28;
+
+  function clampNumber(val, min, max) {
+    return Math.min(max, Math.max(min, val));
+  }
+
+  function updateNotesIndicator() {
+    els.btnAddNote.classList.toggle('has-notes', state.notes.length > 0);
+  }
+
+  function positionNoteElement(note) {
+    const padX = 36;
+    const padY = 36;
+    note.x = clampNumber(note.x, padX, Math.max(padX, window.innerWidth - padX));
+    note.y = clampNumber(note.y, padY, Math.max(padY, window.innerHeight - padY));
+    note.el.style.left = `${note.x}px`;
+    note.el.style.top = `${note.y}px`;
+    note.el.classList.toggle('toolbar-below', note.y < 120);
+  }
+
+  function applyNoteFontSize(note, nextSize) {
+    note.fontSize = Math.round(clampNumber(nextSize, NOTE_MIN_FONT, NOTE_MAX_FONT));
+    note.textEl.style.fontSize = `${note.fontSize}px`;
+    note.inputEl.style.fontSize = `${note.fontSize}px`;
+    const strokePx = Math.max(2.5, note.fontSize * 0.13);
+    note.textEl.style.webkitTextStrokeWidth = `${strokePx}px`;
+    note.inputEl.style.webkitTextStrokeWidth = `${strokePx}px`;
+    autoSizeNoteInput(note);
+  }
+
+  function autoSizeNoteInput(note) {
+    const input = note.inputEl;
+    const raw = input.value || input.placeholder || 'Not yaz...';
+    const longestLine = raw.split('\n').reduce((m, line) => Math.max(m, line.length), 6);
+    const maxW = Math.min(window.innerWidth * 0.82, 490);
+    const estW = clampNumber(longestLine * note.fontSize * 0.64 + 28, 150, maxW);
+    input.style.width = `${Math.round(estW)}px`;
+    input.style.height = 'auto';
+    input.style.height = `${Math.max(Math.ceil(note.fontSize * 1.25), input.scrollHeight)}px`;
+  }
+
+  function removeNote(note) {
+    const idx = state.notes.indexOf(note);
+    if (idx !== -1) state.notes.splice(idx, 1);
+    if (state.selectedNoteId === note.id) {
+      state.selectedNoteId = null;
+    }
+    note.el.remove();
+    updateNotesIndicator();
+  }
+
+  function finishEditingNote(note, { keepSelected = false } = {}) {
+    if (!note) return;
+    note.text = note.inputEl.value.trim();
+    note.el.classList.remove('is-editing');
+    note.editBtn.textContent = 'Düzenle';
+    note.editBtn.classList.remove('note-tool-btn--done');
+
+    if (!note.text) {
+      removeNote(note);
+      return;
+    }
+
+    note.textEl.textContent = note.text;
+    if (keepSelected) {
+      note.el.classList.add('is-selected');
+      state.selectedNoteId = note.id;
+    } else {
+      note.el.classList.remove('is-selected');
+      if (state.selectedNoteId === note.id) {
+        state.selectedNoteId = null;
+      }
+    }
+    positionNoteElement(note);
+  }
+
+  function deselectAllNotes() {
+    // Copy array because empty notes get removed during finishEditingNote
+    [...state.notes].forEach((note) => {
+      if (note.el.classList.contains('is-editing')) {
+        finishEditingNote(note, { keepSelected: false });
+      } else {
+        note.el.classList.remove('is-selected');
+      }
+    });
+    state.selectedNoteId = null;
+  }
+
+  function selectNote(note) {
+    [...state.notes].forEach((other) => {
+      if (other !== note) {
+        if (other.el.classList.contains('is-editing')) {
+          finishEditingNote(other, { keepSelected: false });
+        } else {
+          other.el.classList.remove('is-selected');
+        }
+      }
+    });
+    state.selectedNoteId = note.id;
+    note.el.classList.add('is-selected');
+    positionNoteElement(note);
+  }
+
+  function startEditingNote(note) {
+    selectNote(note);
+    note.el.classList.add('is-editing');
+    note.inputEl.value = note.text;
+    note.editBtn.textContent = 'Tamam';
+    note.editBtn.classList.add('note-tool-btn--done');
+    autoSizeNoteInput(note);
+    positionNoteElement(note);
+
+    requestAnimationFrame(() => {
+      note.inputEl.focus();
+      const len = note.inputEl.value.length;
+      try {
+        note.inputEl.setSelectionRange(len, len);
+      } catch {
+        // Ignore selection range errors on unsupported inputs
+      }
+    });
+  }
+
+  function createFloatingNote() {
+    deselectAllNotes();
+
+    const offset = (state.notes.length % 4) * 26;
+    const note = {
+      id: state.nextNoteId++,
+      x: Math.round(window.innerWidth / 2),
+      y: Math.round(window.innerHeight * 0.38) + offset,
+      fontSize: NOTE_DEFAULT_FONT,
+      text: '',
+      el: null,
+      textEl: null,
+      inputEl: null,
+      editBtn: null
+    };
+
+    const el = document.createElement('div');
+    el.className = 'map-note';
+    el.dataset.noteId = String(note.id);
+
+    // Compact floating mini-toolbar: A-, A+, Edit/Done, Delete
+    const toolbar = document.createElement('div');
+    toolbar.className = 'note-toolbar';
+
+    const btnSmaller = document.createElement('button');
+    btnSmaller.type = 'button';
+    btnSmaller.className = 'note-tool-btn';
+    btnSmaller.textContent = 'A−';
+    btnSmaller.title = 'Yazıyı küçült';
+
+    const btnLarger = document.createElement('button');
+    btnLarger.type = 'button';
+    btnLarger.className = 'note-tool-btn';
+    btnLarger.textContent = 'A+';
+    btnLarger.title = 'Yazıyı büyüt';
+
+    const btnEdit = document.createElement('button');
+    btnEdit.type = 'button';
+    btnEdit.className = 'note-tool-btn note-tool-btn--done';
+    btnEdit.textContent = 'Tamam';
+
+    const btnDelete = document.createElement('button');
+    btnDelete.type = 'button';
+    btnDelete.className = 'note-tool-btn note-tool-btn--delete';
+    btnDelete.setAttribute('aria-label', 'Notu sil');
+    btnDelete.title = 'Notu sil';
+    btnDelete.innerHTML =
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+
+    toolbar.append(btnSmaller, btnLarger, btnEdit, btnDelete);
+
+    const textEl = document.createElement('div');
+    textEl.className = 'map-note-text';
+
+    const inputEl = document.createElement('textarea');
+    inputEl.className = 'map-note-input';
+    inputEl.rows = 1;
+    inputEl.placeholder = 'Not yaz...';
+    inputEl.spellcheck = false;
+    inputEl.setAttribute('aria-label', 'Harita not metni');
+
+    const resizeHandle = document.createElement('button');
+    resizeHandle.type = 'button';
+    resizeHandle.className = 'note-resize-handle';
+    resizeHandle.setAttribute('aria-label', 'Notu büyüt veya küçült');
+    resizeHandle.title = 'Sürükleyerek büyüt / küçült';
+    resizeHandle.innerHTML =
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+
+    el.append(toolbar, textEl, inputEl, resizeHandle);
+
+    note.el = el;
+    note.textEl = textEl;
+    note.inputEl = inputEl;
+    note.editBtn = btnEdit;
+
+    // Prevent toolbar clicks from triggering drag, map pan, or losing textarea focus on resize
+    toolbar.addEventListener('pointerdown', (e) => e.stopPropagation());
+    btnSmaller.addEventListener('pointerdown', (e) => e.preventDefault());
+    btnLarger.addEventListener('pointerdown', (e) => e.preventDefault());
+
+    btnSmaller.addEventListener('click', (e) => {
+      e.stopPropagation();
+      applyNoteFontSize(note, note.fontSize - 4);
+    });
+
+    btnLarger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      applyNoteFontSize(note, note.fontSize + 4);
+    });
+
+    btnEdit.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (el.classList.contains('is-editing')) {
+        finishEditingNote(note, { keepSelected: false });
+      } else {
+        startEditingNote(note);
+      }
+    });
+
+    btnDelete.addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeNote(note);
+    });
+
+    inputEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    inputEl.addEventListener('input', () => {
+      note.text = inputEl.value;
+      autoSizeNoteInput(note);
+    });
+
+    // Corner handle drag-to-resize
+    resizeHandle.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      resizeHandle.setPointerCapture(e.pointerId);
+
+      const startDist = Math.max(24, Math.hypot(e.clientX - note.x, e.clientY - note.y));
+      const startFont = note.fontSize;
+
+      const onMove = (ev) => {
+        const currDist = Math.max(12, Math.hypot(ev.clientX - note.x, ev.clientY - note.y));
+        applyNoteFontSize(note, startFont * (currDist / startDist));
+      };
+
+      const onEnd = () => {
+        resizeHandle.removeEventListener('pointermove', onMove);
+        resizeHandle.removeEventListener('pointerup', onEnd);
+        resizeHandle.removeEventListener('pointercancel', onEnd);
+      };
+
+      resizeHandle.addEventListener('pointermove', onMove);
+      resizeHandle.addEventListener('pointerup', onEnd);
+      resizeHandle.addEventListener('pointercancel', onEnd);
+    });
+
+    // Drag to move + 2-finger pinch to resize + tap again to edit
+    const activePointers = new Map();
+    let dragState = null;
+    let pinchState = null;
+
+    el.addEventListener('pointerdown', (e) => {
+      if (el.classList.contains('is-editing')) return;
+      if (e.target.closest('.note-toolbar') || e.target.closest('.note-resize-handle')) return;
+
+      e.stopPropagation();
+      el.setPointerCapture(e.pointerId);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 1) {
+        const wasAlreadySelected = state.selectedNoteId === note.id;
+        selectNote(note);
+        dragState = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          originX: note.x,
+          originY: note.y,
+          moved: false,
+          wasAlreadySelected
+        };
+      } else if (activePointers.size === 2) {
+        // Two-finger pinch resize (Instagram style)
+        const pts = [...activePointers.values()];
+        pinchState = {
+          startDist: Math.max(16, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)),
+          startFont: note.fontSize
+        };
+        dragState = null;
+        el.classList.remove('is-dragging');
+      }
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (pinchState && activePointers.size === 2) {
+        const pts = [...activePointers.values()];
+        const currDist = Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+        applyNoteFontSize(note, pinchState.startFont * (currDist / pinchState.startDist));
+        return;
+      }
+
+      if (dragState && dragState.pointerId === e.pointerId) {
+        const dx = e.clientX - dragState.startX;
+        const dy = e.clientY - dragState.startY;
+        if (!dragState.moved && Math.hypot(dx, dy) > 6) {
+          dragState.moved = true;
+          el.classList.add('is-dragging');
+        }
+        if (dragState.moved) {
+          note.x = dragState.originX + dx;
+          note.y = dragState.originY + dy;
+          positionNoteElement(note);
+        }
+      }
+    });
+
+    const handlePointerEnd = (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.delete(e.pointerId);
+
+      if (pinchState && activePointers.size < 2) {
+        pinchState = null;
+      }
+
+      if (dragState && dragState.pointerId === e.pointerId) {
+        const shouldEdit = !dragState.moved && dragState.wasAlreadySelected;
+        dragState = null;
+        el.classList.remove('is-dragging');
+        if (shouldEdit) {
+          startEditingNote(note);
+        }
+      }
+    };
+
+    el.addEventListener('pointerup', handlePointerEnd);
+    el.addEventListener('pointercancel', handlePointerEnd);
+
+    // Double-click desktop shortcut to jump straight into editing
+    el.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      if (!el.classList.contains('is-editing')) {
+        startEditingNote(note);
+      }
+    });
+
+    els.notesLayer.appendChild(el);
+    state.notes.push(note);
+    applyNoteFontSize(note, note.fontSize);
+    positionNoteElement(note);
+    updateNotesIndicator();
+    startEditingNote(note);
+  }
+
+  function wrapCanvasTextLines(ctx, text, maxWidth) {
+    const paragraphs = text.split('\n');
+    const lines = [];
+
+    paragraphs.forEach((paragraph) => {
+      if (!paragraph) {
+        lines.push('');
+        return;
+      }
+      const words = paragraph.split(/(\s+)/);
+      let current = '';
+
+      words.forEach((word) => {
+        const candidate = current + word;
+        if (ctx.measureText(candidate).width <= maxWidth || !current) {
+          if (ctx.measureText(candidate).width <= maxWidth) {
+            current = candidate;
+          } else {
+            // Break extra-long single word cleanly
+            for (const ch of word) {
+              if (ctx.measureText(current + ch).width > maxWidth && current) {
+                lines.push(current);
+                current = ch;
+              } else {
+                current += ch;
+              }
+            }
+          }
+        } else {
+          lines.push(current.trimEnd());
+          current = word.trimStart();
+        }
+      });
+
+      if (current !== '') {
+        lines.push(current.trimEnd());
+      }
+    });
+
+    return lines;
+  }
+
+  function drawNotesOnCanvas(ctx, mapRect, dpr) {
+    if (!state.notes.length) return;
+
+    state.notes.forEach((note) => {
+      const text = (note.text || '').trim();
+      if (!text) return;
+
+      const textRect = note.textEl.getBoundingClientRect();
+      if (textRect.width <= 0 || textRect.height <= 0) return;
+
+      const computed = window.getComputedStyle(note.textEl);
+      const fontSize = parseFloat(computed.fontSize) || note.fontSize;
+      const lineHeight = parseFloat(computed.lineHeight) || fontSize * 1.18;
+
+      const centerX = (textRect.left - mapRect.left + textRect.width / 2) * dpr;
+      const startY = (textRect.top - mapRect.top) * dpr;
+      const maxWidth = (textRect.width + 6) * dpr;
+      const lineHeightPx = lineHeight * dpr;
+
+      ctx.save();
+      ctx.font = `800 ${fontSize * dpr}px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+
+      const lines = wrapCanvasTextLines(ctx, text, maxWidth);
+      const strokeWidth = Math.max(3.5, fontSize * 0.14) * dpr;
+
+      lines.forEach((line, idx) => {
+        const y = startY + idx * lineHeightPx;
+
+        // Crisp dark outline + drop shadow for maximum outdoor contrast
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
+        ctx.shadowBlur = 8 * dpr;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 2 * dpr;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.94)';
+        ctx.lineWidth = strokeWidth;
+        ctx.strokeText(line, centerX, y);
+
+        // Bold vibrant bright-orange fill
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = '#ff8c1a';
+        ctx.fillText(line, centerX, y);
+      });
+
+      ctx.restore();
+    });
+  }
+
+  els.btnAddNote.addEventListener('click', (e) => {
+    e.stopPropagation();
+    createFloatingNote();
+  });
+
+  // Tap outside notes to finish editing & deselect cleanly
+  document.addEventListener('pointerdown', (e) => {
+    if (!state.notes.length) return;
+    if (e.target.closest('.map-note') || e.target.closest('#btnAddNote')) return;
+    deselectAllNotes();
+  });
+
+  window.addEventListener('resize', () => {
+    state.notes.forEach((note) => positionNoteElement(note));
+  });
 
   // =========================================================================
   // Preview Modal, Download & Web Share API
@@ -818,6 +1299,7 @@
   // Clean Capture Mode (Seamless Fallback When TKGM Blocks CORS)
   // =========================================================================
   function enterCleanCaptureMode() {
+    deselectAllNotes();
     const dt = getFormattedDateTime();
     els.cleanStampTime.textContent = dt.label;
     els.cleanStampCoords.textContent = getStampCoordLine();
@@ -861,6 +1343,9 @@
   // =========================================================================
   async function handleCapture({ baseOnly = false } = {}) {
     if (state.isCapturing) return;
+    deselectAllNotes();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
     state.isCapturing = true;
     els.btnShot.disabled = true;
     els.shotLabel.textContent = 'Hazırlanıyor...';
@@ -889,13 +1374,23 @@
   // Keyboard Shortcuts (Desktop Convenience)
   // =========================================================================
   document.addEventListener('keydown', (e) => {
+    const activeTag = document.activeElement && document.activeElement.tagName;
+    const isTypingInInput = activeTag === 'TEXTAREA' || activeTag === 'INPUT';
+
     if (e.key === 'Escape') {
-      if (els.previewModal.classList.contains('is-open')) {
+      if (isTypingInInput || state.selectedNoteId !== null) {
+        deselectAllNotes();
+      } else if (els.previewModal.classList.contains('is-open')) {
         closePreviewModal();
       } else if (state.isCleanMode) {
         exitCleanCaptureMode();
       }
-    } else if (e.key === '+' || e.key === '=') {
+      return;
+    }
+
+    if (isTypingInInput) return;
+
+    if (e.key === '+' || e.key === '=') {
       map.zoomIn();
     } else if (e.key === '-') {
       map.zoomOut();

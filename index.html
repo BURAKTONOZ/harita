@@ -16,13 +16,16 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <!-- Full-viewport interactive map -->
   <main id="map" aria-label="TKGM Parsel ve Uydu Haritası"></main>
+
+  <!-- Transparent overlay layer for draggable/resizable field notes -->
+  <div class="notes-layer" id="notesLayer" aria-label="Harita notları"></div>
 
   <!-- Top-left compact HUD: Brand + Live Coordinates / GPS Status -->
   <header class="top-hud" id="topHud">
@@ -47,8 +50,8 @@
     </div>
   </header>
 
-  <!-- Right-side ergonomic rail: Zoom + / - and TKGM Parcel visibility toggle -->
-  <aside class="side-rail" id="sideRail" aria-label="Harita yakınlaştırma ve katman kontrolleri">
+  <!-- Right-side ergonomic rail: Zoom + / -, Note Add, and TKGM Parcel toggle -->
+  <aside class="side-rail" id="sideRail" aria-label="Harita yakınlaştırma, not ve katman kontrolleri">
     <div class="zoom-group glass-panel">
       <button type="button" class="rail-btn" id="btnZoomIn" aria-label="Yakınlaştır" title="Yakınlaştır (+)">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
@@ -63,6 +66,15 @@
         </svg>
       </button>
     </div>
+
+    <button type="button" class="rail-btn glass-panel note-add-btn" id="btnAddNote" title="Harita üzerine not ekle">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="4 7 4 4 20 4 20 7"/>
+        <line x1="9" y1="20" x2="15" y2="20"/>
+        <line x1="12" y1="4" x2="12" y2="20"/>
+      </svg>
+      <span class="rail-label">Not Ekle</span>
+    </button>
 
     <button type="button" class="rail-btn glass-panel parcel-btn is-active" id="btnParcel" aria-pressed="true" title="TKGM Parsel Katmanını Aç / Kapat">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
