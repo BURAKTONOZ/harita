@@ -1,9 +1,10 @@
 {
+  "id": "/harita/",
   "name": "Saha Harita — Uydu & TKGM Parsel",
   "short_name": "Harita",
-  "description": "Saha ekipleri için mobil uyumlu uydu, yol ve TKGM parsel haritası ile tek tıkla tarih damgalı ekran görüntüsü aracı.",
-  "start_url": "./",
-  "scope": "./",
+  "description": "Saha ekipleri için mobil uyumlu uydu, yol ve TKGM parsel haritası, sabit notlar, özel noktalar ve tek tıkla tarih damgalı ekran görüntüsü aracı.",
+  "start_url": "/harita/",
+  "scope": "/harita/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0b1120",

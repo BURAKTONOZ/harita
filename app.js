@@ -471,7 +471,44 @@
       }
     });
 
-    // 5. Geolocation (Mevcut Konumu Bul)
+    // 5. Geolocation (PWA & Mobile Bulletproof: watchPosition + Fallback + Watchdog)
+    let locateReqId = 0;
+    let locateStartedAt = 0;
+    let geoWatchId = null;
+    let geoFallbackTimer = null;
+    let geoRefineTimer = null;
+    let geoWatchdogTimer = null;
+
+    function isStandalonePwa() {
+      return (
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true
+      );
+    }
+
+    function clearLocateTimersAndWatch() {
+      if (geoWatchId !== null && navigator.geolocation) {
+        try {
+          navigator.geolocation.clearWatch(geoWatchId);
+        } catch {
+          // Ignore clearWatch errors
+        }
+        geoWatchId = null;
+      }
+      clearTimeout(geoFallbackTimer);
+      clearTimeout(geoRefineTimer);
+      clearTimeout(geoWatchdogTimer);
+      geoFallbackTimer = null;
+      geoRefineTimer = null;
+      geoWatchdogTimer = null;
+    }
+
+    function stopLocatingUi() {
+      state.isLocating = false;
+      els.btnLocate.classList.remove('is-locating');
+      els.locateLabel.textContent = 'Konum';
+    }
+
     function renderUserPosition(lat, lng, accuracy) {
       if (state.userMarker) map.removeLayer(state.userMarker);
       if (state.userPulse) map.removeLayer(state.userPulse);
@@ -504,9 +541,14 @@
       }).addTo(map);
     }
 
-    els.btnLocate.addEventListener('click', () => {
-      if (state.isLocating) return;
+    function showPermissionDeniedMessage() {
+      const msg = isStandalonePwa()
+        ? 'Konum izni kapalı. Ayarlar → Konum Servisleri → Safari/Tarayıcı iznini açın.'
+        : 'Konum izni reddedildi. Tarayıcı ayarlarından konum izni verin.';
+      showToast(msg, 'warn', 4500);
+    }
 
+    function startLocateRequest() {
       if (!navigator.geolocation) {
         showToast('Tarayıcınız konum özelliğini desteklemiyor.', 'warn', 3200);
         return;
@@ -517,52 +559,167 @@
         return;
       }
 
+      // Allow user to retry cleanly if an earlier attempt is still pending (>1.5s)
+      if (state.isLocating && Date.now() - locateStartedAt < 1500) {
+        return;
+      }
+
+      clearLocateTimersAndWatch();
+      const reqId = ++locateReqId;
+      locateStartedAt = Date.now();
       state.isLocating = true;
       els.btnLocate.classList.add('is-locating');
       els.locateLabel.textContent = 'Arıyor...';
 
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude: lat, longitude: lng, accuracy } = pos.coords;
-          state.userPosition = { lat, lng, accuracy };
-          renderUserPosition(lat, lng, accuracy);
+      let gotAnyFix = false;
+      let didFly = false;
+      let fallbackTriggered = false;
 
+      const handleSuccess = (pos, { isFallback = false } = {}) => {
+        if (reqId !== locateReqId) return;
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        // If we already have a much better fix, ignore a worse late coarse fix
+        if (
+          gotAnyFix &&
+          isFallback &&
+          state.userPosition &&
+          Number.isFinite(state.userPosition.accuracy) &&
+          Number.isFinite(accuracy) &&
+          accuracy > state.userPosition.accuracy
+        ) {
+          return;
+        }
+
+        gotAnyFix = true;
+        clearTimeout(geoFallbackTimer);
+        clearTimeout(geoWatchdogTimer);
+
+        state.userPosition = { lat, lng, accuracy };
+        renderUserPosition(lat, lng, accuracy);
+        stopLocatingUi();
+        els.btnLocate.classList.add('is-located');
+        updateCoordinateHud();
+
+        if (!didFly) {
+          didFly = true;
           const targetZoom = Math.min(
             Math.max(map.getZoom(), 18),
             state.isSatellite ? CONFIG.maxSatelliteZoom : CONFIG.maxStreetZoom
           );
           map.flyTo([lat, lng], targetZoom, { duration: 0.9 });
 
-          state.isLocating = false;
-          els.btnLocate.classList.remove('is-locating');
-          els.btnLocate.classList.add('is-located');
-          els.locateLabel.textContent = 'Konum';
-          updateCoordinateHud();
-
           const accLabel = Number.isFinite(accuracy) ? ` (±${Math.round(accuracy)} m)` : '';
           showToast(`Konumunuz bulundu${accLabel}`, 'success', 2400);
-        },
-        (err) => {
-          state.isLocating = false;
-          els.btnLocate.classList.remove('is-locating');
-          els.locateLabel.textContent = 'Konum';
-
-          let msg = 'Konum alınamadı.';
-          if (err.code === err.PERMISSION_DENIED) {
-            msg = 'Konum izni reddedildi. Tarayıcı ayarlarından izin verin.';
-          } else if (err.code === err.POSITION_UNAVAILABLE) {
-            msg = 'GPS sinyali alınamıyor. Açık alanda tekrar deneyin.';
-          } else if (err.code === err.TIMEOUT) {
-            msg = 'Konum isteği zaman aşımına uğradı. Tekrar dokunun.';
-          }
-          showToast(msg, 'warn', 3600);
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 5000
         }
-      );
+
+        // Stop watching once we have a crisp GPS lock (<= 35m) or finish background refinement after 5s
+        if (!Number.isFinite(accuracy) || accuracy <= 35) {
+          clearLocateTimersAndWatch();
+        } else if (!geoRefineTimer) {
+          geoRefineTimer = setTimeout(() => {
+            if (reqId === locateReqId) {
+              clearLocateTimersAndWatch();
+            }
+          }, 5000);
+        }
+      };
+
+      const triggerCoarseFallback = () => {
+        if (reqId !== locateReqId || gotAnyFix || fallbackTriggered) return;
+        fallbackTriggered = true;
+
+        try {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => handleSuccess(pos, { isFallback: true }),
+            (err) => {
+              if (reqId !== locateReqId || gotAnyFix) return;
+              if (err && err.code === err.PERMISSION_DENIED) {
+                clearLocateTimersAndWatch();
+                stopLocatingUi();
+                showPermissionDeniedMessage();
+              }
+            },
+            {
+              enableHighAccuracy: false,
+              maximumAge: 60000,
+              timeout: 8500
+            }
+          );
+        } catch {
+          // Handled by hard watchdog
+        }
+      };
+
+      // Stage 1: watchPosition wakes CoreLocation / FusedLocation reliably in standalone PWAs
+      try {
+        geoWatchId = navigator.geolocation.watchPosition(
+          (pos) => handleSuccess(pos, { isFallback: false }),
+          (err) => {
+            if (reqId !== locateReqId || gotAnyFix) return;
+            if (err && err.code === err.PERMISSION_DENIED) {
+              clearLocateTimersAndWatch();
+              stopLocatingUi();
+              showPermissionDeniedMessage();
+              return;
+            }
+            // On GPS unavailable or timeout, immediately try fast Wi-Fi/cell fallback
+            triggerCoarseFallback();
+          },
+          {
+            enableHighAccuracy: true,
+            maximumAge: 15000,
+            timeout: 10000
+          }
+        );
+      } catch {
+        triggerCoarseFallback();
+      }
+
+      // Stage 2: If high-accuracy GPS hasn't returned in 3.5s, launch fast network/Wi-Fi fallback
+      geoFallbackTimer = setTimeout(() => {
+        triggerCoarseFallback();
+      }, 3500);
+
+      // Stage 3: Hard JS Watchdog (prevents iOS/Android standalone PWA silent hang forever)
+      geoWatchdogTimer = setTimeout(() => {
+        if (reqId !== locateReqId || gotAnyFix) return;
+        clearLocateTimersAndWatch();
+        stopLocatingUi();
+
+        const msg = isStandalonePwa()
+          ? 'Uygulamada konum yanıt vermedi. Telefon Ayarları → Konum Servisleri iznini kontrol edip tekrar dokunun.'
+          : 'Konum alınamadı. GPS açık olduğundan emin olup tekrar dokunun.';
+        showToast(msg, 'warn', 4600);
+      }, 13000);
+    }
+
+    els.btnLocate.addEventListener('click', () => {
+      // MUST run synchronously inside the click gesture so iOS/Android standalone PWA
+      // preserves user activation when triggering the native location permission prompt
+      startLocateRequest();
+
+      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+        navigator.permissions
+          .query({ name: 'geolocation' })
+          .then((perm) => {
+            if (perm.state === 'denied') {
+              clearLocateTimersAndWatch();
+              stopLocatingUi();
+              showPermissionDeniedMessage();
+            }
+          })
+          .catch(() => {});
+      }
+    });
+
+    // Recover cleanly if user left the PWA (e.g., to open Location Settings) and returned
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.isLocating && Date.now() - locateStartedAt > 4000) {
+        clearLocateTimersAndWatch();
+        stopLocatingUi();
+      }
     });
 
     // =========================================================================
